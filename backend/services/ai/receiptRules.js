@@ -2,7 +2,7 @@
 // ใช้เทียบกับผลที่ LLM จัดโครงสร้างให้ ถ้าไม่ตรงกัน ระบบจะใช้ค่าจากกฎและเตือนให้ผู้ใช้ตรวจ (ตรวจสอบไขว้ระหว่างกฎกับ LLM)
 
 // คำที่บอกยอดที่ต้องจ่ายจริง (ลำดับสำคัญสูง) และคำทั่วไปที่มักเป็นยอดรวม (ใช้เมื่อไม่พบกลุ่มแรก)
-const STRONG = /ยอดสุทธิ|รวมสุทธิ|ยอดชำระ|ยอดที่ต้องชำระ|รวมทั้งสิ้น|รวมเงินที่ต้องชำระ|จำนวนเงินที่ต้องชำระ|grand\s*total|net\s*total|total\s*due|amount\s*due/i;
+const STRONG = /ยอดสุทธิ?|รวมสุทธิ?|ยอดชำระ|ยอดที่ต้องชำระ|รวมทั้งสิ้น|รวมเงินที่ต้องชำระ|จำนวนเงินที่ต้องชำระ|grand\s*total|net\s*total|total\s*due|amount\s*due/i;
 const WEAK = /ยอดรวม|รวมเงิน|total|รวม/i;
 // บรรทัดที่มีคำเหล่านี้ไม่ใช่ยอดที่จ่าย (ภาษี เงินทอน เงินที่รับมา ส่วนลด ยอดก่อนภาษี)
 const EXCLUDE = /ภาษี|vat|ทอน|change|เงินสด|cash|รับเงิน|ส่วนลด|discount|sub\s*-?\s*total|ก่อน|แต้ม|point/i;
@@ -20,27 +20,70 @@ function lineAmounts(line) {
   return out;
 }
 
+// บรรทัดช่องทางชำระ: ตัวเลขในบรรทัดนี้คือเงินที่จ่ายจริง ใช้เป็นหลักฐานยอดอีกทาง (เช่น "ทรูวอลเล็ท 7App 32.00")
+const PAY = /ทรู\s*วอลเล็?ท|ทรู\s*มันนี่|true\s*money|wallet|พร้อม\s*เพย์|prompt\s*pay|qr|บัตรเครดิต|บัตรเดบิต|credit|debit|visa|master\s*card/i;
+// บรรทัดที่มีแต่ตัวเลขจำนวนเงิน เช่น "**32.00**" หรือ "฿ 1,408" (OCR บางครั้งแยกยอดไว้บรรทัดถัดจากคำว่า ยอดสุทธิ)
+//  ต้องมีทศนิยมหรือหน่วยเงิน (บาท/฿/THB) กันเลขเดี่ยวที่ไม่ใช่ยอด เช่น จำนวนชิ้น "3" หรือเลขที่ใบเสร็จ "442151"
+const ONLY_AMOUNT = /^\s*(฿|thb)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(บาท|฿|thb)?\s*$/i;
+// ตัวเลขทศนิยม 2 ตำแหน่ง (ใช้กับบรรทัดช่องทางชำระ กันเลขในชื่อ เช่น "7App" ถูกนับเป็นยอด)
+const MONEY2 = /(\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?!\d)/g;
+
+const clean = (raw) => raw.replace(/[*_#|>`-]/g, ' ').trim();
+
+// คำสำคัญอยู่บรรทัดหนึ่ง ยอดอยู่บรรทัดถัดไป: มองลงไปไม่เกิน 3 บรรทัดที่ไม่ว่าง หยุดเมื่อเจอหัวข้อใหม่
+function amountBelow(lines, i) {
+  let seen = 0;
+  for (let j = i + 1; j < lines.length && seen < 3; j += 1) {
+    const raw = lines[j];
+    const line = clean(raw);
+    if (!line) continue;
+    seen += 1;
+    const m = line.match(ONLY_AMOUNT);
+    if (m) {
+      if (!m[3] && !m[1] && !m[4]) return null; // เลขเดี่ยวไม่มีทศนิยม/หน่วยเงิน ไม่เดา
+      const v = toNumber(m[2], m[3]);
+      return v > 0 && v < 10000000 ? Math.round(v * 100) / 100 : null;
+    }
+    if (/^\s*#/.test(raw)) return null; // หัวข้อใหม่ = ไม่ใช่ยอดของคำนี้
+    if (lineAmounts(line).length) return null; // บรรทัดมีตัวเลขปนข้อความอื่น ไม่เดา
+  }
+  return null;
+}
+
 // คืน { best, candidates } best = ยอดที่น่าจะจ่ายจริง (null ถ้าหาไม่เจอ) candidates = ยอดทั้งหมดที่พบในบรรทัดคำสำคัญ
+//  ลำดับความเชื่อ: บรรทัด ยอดสุทธิ/ยอดชำระ > บรรทัดช่องทางชำระ > บรรทัด ยอดรวม/total
 function extractTotals(text) {
   const strong = [];
+  const pay = [];
   const weak = [];
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const line = raw.replace(/[*_#|]/g, ' ');
-    if (EXCLUDE.test(line)) continue;
+  const lines = String(text || '').split(/\r?\n/);
+  lines.forEach((raw, i) => {
+    const line = clean(raw);
+    if (!line || EXCLUDE.test(line)) return;
     const isStrong = STRONG.test(line);
-    if (!isStrong && !WEAK.test(line)) continue;
-    const nums = lineAmounts(line);
-    if (!nums.length) continue;
-    (isStrong ? strong : weak).push(nums[nums.length - 1]); // ตัวเลขสุดท้ายของบรรทัด (ยอดมักอยู่ขวาสุด)
-  }
-  const pool = strong.length ? strong : weak;
+    const isPay = !isStrong && PAY.test(line);
+    if (!isStrong && !isPay && !WEAK.test(line)) return;
+    let v = null;
+    if (isPay) {
+      const m = [...line.matchAll(MONEY2)];
+      if (m.length) v = toNumber(m[m.length - 1][0].split('.')[0], `.${m[m.length - 1][0].split('.')[1]}`);
+    } else {
+      const nums = lineAmounts(line);
+      if (nums.length) v = nums[nums.length - 1]; // ตัวเลขสุดท้ายของบรรทัด (ยอดมักอยู่ขวาสุด)
+    }
+    if (v === null) v = amountBelow(lines, i);
+    if (v === null || !(v > 0)) return;
+    v = Math.round(v * 100) / 100;
+    (isStrong ? strong : isPay ? pay : weak).push(v);
+  });
+  const pool = strong.length ? strong : pay.length ? pay : weak;
   if (!pool.length) return { best: null, candidates: [] };
   // ใช้ค่าที่พบบ่อยที่สุด ถ้าเท่ากันใช้ค่าที่อยู่ท้ายสุด
   const count = new Map();
   for (const v of pool) count.set(v, (count.get(v) || 0) + 1);
   let best = pool[pool.length - 1];
   for (const v of pool) if (count.get(v) > count.get(best)) best = v;
-  return { best, candidates: [...new Set([...strong, ...weak])] };
+  return { best, candidates: [...new Set([...strong, ...pay, ...weak])] };
 }
 
 const TH_MONTHS = [

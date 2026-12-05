@@ -66,6 +66,13 @@ async function main() {
   table('4) แก้ทีหลังในหน้ารายการ (ภายใน 7 วัน)', ['ที่มา', 'รายการที่ถูกแก้', 'แก้ยอด', 'แก้วันที่', 'แก้หมวด', 'แก้หมายเหตุ'],
     r.late.map((c) => [KIND_TH[c.kind] || c.kind, c.lateEdits, c.lateEditedAmount, c.lateEditedDate, c.lateEditedCategory, c.lateEditedNote]));
 
+  if (r.receiptRules) {
+    const x = r.receiptRules;
+    table('6) อ่านใบเสร็จ: กฎตรวจซ้ำผลของ AI', ['ใบที่สแกนสำเร็จ', 'กฎหายอดเจอ', 'ยอดตรงกัน', 'ไม่ตรง ใช้ยอดของกฎ', 'AI ไม่ให้ยอด ใช้ของกฎ', 'วันที่ไม่ตรง', 'ใช้วันที่ของกฎ'],
+      [[x.scans, pct(x.ruleTotalFound, x.scans), pct(x.totalChecked, x.scans), x.totalConflict, x.amountFromRules, x.dateConflict, x.dateFromRules]]);
+    console.log('   ดูคู่กับตาราง 3 (% ที่ผู้ใช้แก้ยอด/วันที่ของใบเสร็จ) เพื่อดูว่ากฎแก้ถูกหรือไม่');
+  }
+
   if (r.advice) {
     table('5) คำแนะนำแผนจาก AI', ['ตัวเลขที่ตรวจ', 'ตรงกับที่ระบบคำนวณ', 'ข้อที่ถูกตัดทิ้ง', 'ชอบ', 'ไม่ชอบ', 'ชอบ %'],
       [[r.advice.numbersChecked, pct(r.advice.numbersOk, r.advice.numbersChecked), r.advice.itemsDropped, r.advice.up, r.advice.down, pct(r.advice.up, r.advice.up + r.advice.down)]]);

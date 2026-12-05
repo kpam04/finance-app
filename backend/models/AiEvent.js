@@ -63,6 +63,13 @@ const schema = new mongoose.Schema({
   lateEditedCategory: { type: Number, default: 0 },
   lateEditedDate: { type: Number, default: 0 },
   lateEditedNote: { type: Number, default: 0 },
+  // เฉพาะอ่านใบเสร็จ: ผลตรวจไขว้ระหว่างกฎ (ข้อความ OCR) กับ LLM
+  ruleTotalFound: { type: Boolean, default: false }, // กฎหายอดในข้อความ OCR เจอ
+  totalChecked: { type: Boolean, default: false }, // ยอดของ LLM ตรงกับกฎ
+  totalConflict: { type: Boolean, default: false }, // ไม่ตรง ระบบใช้ยอดของกฎแทน
+  amountFromRules: { type: Boolean, default: false }, // LLM ไม่ให้ยอด ใช้ยอดของกฎ
+  dateConflict: { type: Boolean, default: false }, // วันที่ของ LLM ไม่ตรงกับที่พบในข้อความ OCR
+  dateFromRules: { type: Boolean, default: false }, // ระบบใช้วันที่ของกฎ
 }, { timestamps: true });
 
 schema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 365 }); // เก็บ 1 ปี

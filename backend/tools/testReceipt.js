@@ -37,6 +37,7 @@ const DEFAULT_CATEGORIES = ['อาหาร', 'เดินทาง', 'ที�
     }
     const categories = DEFAULT_CATEGORIES.map((name, i) => ({ id: `c${i}`, name, type: 'expense' }));
     const r = await parseReceiptWithAi(dataUrl, { categories });
+    clearInterval(tick);
     console.log(`\nOCR ${(r.ocrMs / 1000).toFixed(1)} วินาที | รวม ${(r.latencyMs / 1000).toFixed(1)} วินาที | ปิดข้อมูลส่วนตัว ${r.redactions} จุด`);
     console.log('\n--- ผลที่ระบบจะเติมในหน้ายืนยัน ---');
     console.log(JSON.stringify(r.item, null, 2));

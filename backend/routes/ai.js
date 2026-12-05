@@ -38,6 +38,16 @@ const rulesPerMinute = rateLimit({
   handler: (req, res) => res.json({ success: true, data: { event_id: null } }),
 });
 
+// ผลตรวจไขว้กฎ/LLM ของใบเสร็จ (สถิติ ไม่มีเนื้อหา)
+const ruleFlags = (fl = {}) => ({
+  ruleTotalFound: !!(fl.total_checked || fl.total_conflict || fl.amount_from_rules),
+  totalChecked: !!fl.total_checked,
+  totalConflict: !!fl.total_conflict,
+  amountFromRules: !!fl.amount_from_rules,
+  dateConflict: !!fl.date_conflict,
+  dateFromRules: !!fl.date_from_rules,
+});
+
 const fail = (res, status, message, code) => res.status(status).json({ success: false, message, ...(code ? { code } : {}) });
 
 // จำกัดต่อผู้ใช้ต่อนาที (กันกดรัว ๆ ใช้โควต้าฟรีหมด) ใช้รหัสผู้ใช้เป็นคีย์ ไม่ใช้ IP
@@ -237,6 +247,7 @@ router.post('/parse-receipt', receiptPerMinute, async (req, res) => {
     const event = await logEvent({
       user: req.userId, kind: 'parse-receipt', inputSource: 'image', model: result.model, ok: true, latencyMs: result.latencyMs, ocrMs: result.ocrMs,
       redactions: result.redactions, itemsReturned: 1, docType: result.receipt.document_type, totalMismatch: !!result.item.flags.total_mismatch,
+      ...ruleFlags(result.item.flags),
       engine: result.engine, fallbackUsed: result.attempts.length > 1, attemptsLog: result.attempts,
     });
     res.json({

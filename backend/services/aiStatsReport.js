@@ -83,7 +83,15 @@ function summarize(events) {
   const adv = events.filter((e) => kindOf(e) === 'plan-advice' && e.ok);
   const advice = adv.length ? { numbersChecked: sum(adv, 'numbersChecked'), numbersOk: sum(adv, 'numbersOk'), itemsDropped: sum(adv, 'itemsDropped'), up: sum(adv, 'ratedUp'), down: sum(adv, 'ratedDown') } : null;
 
-  return { users, calls, errors, rulesReasons, confirm, late, advice };
+  // อ่านใบเสร็จ: กฎตรวจซ้ำยอด/วันที่ได้บ่อยแค่ไหน (นับเฉพาะข้อมูลตั้งแต่มีช่องเหล่านี้)
+  const rec = events.filter((e) => kindOf(e) === 'parse-receipt' && e.ok && typeof e.ruleTotalFound === 'boolean' && ('totalChecked' in e));
+  const cnt = (k) => rec.filter((e) => e[k]).length;
+  const receiptRules = rec.length ? {
+    scans: rec.length, ruleTotalFound: cnt('ruleTotalFound'), totalChecked: cnt('totalChecked'), totalConflict: cnt('totalConflict'),
+    amountFromRules: cnt('amountFromRules'), dateConflict: cnt('dateConflict'), dateFromRules: cnt('dateFromRules'),
+  } : null;
+
+  return { users, calls, errors, rulesReasons, confirm, late, advice, receiptRules };
 }
 
 module.exports = { summarize, percentile };
