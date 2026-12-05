@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import AiQuickInput from '../components/AiQuickInput.jsx';
 import AiConfirmModal from '../components/AiConfirmModal.jsx';
-import { editedFields } from '../utils/aiDrafts.js';
+import { editedFields, statsEventId } from '../utils/aiDrafts.js';
 import CategorySelect from '../components/CategorySelect.jsx';
 import CategoryFilterSelect from '../components/CategoryFilterSelect.jsx';
 import InfoTitle from '../components/InfoTitle.jsx';
@@ -209,6 +209,9 @@ export default function Transactions() {
   // คิวร่างรายการจาก AI/กฎ (ข้อความเดียวอาจได้หลายรายการ ตรวจยืนยันทีละรายการ)
   const [aiQueue, setAiQueue] = useState([]);
   const aiDraft = aiQueue[0] || null;
+  // เวลาที่การ์ดยืนยันใบปัจจุบันเปิด (สถิติ: ผู้ใช้ใช้เวลาตรวจนานแค่ไหนก่อนกดยืนยัน)
+  const draftShownAt = useRef(0);
+  useEffect(() => { draftShownAt.current = aiDraft ? Date.now() : 0; }, [aiDraft]);
   const [aiStatus, setAiStatus] = useState(null); // สถานะผู้ช่วย AI (มีคีย์ไหม ผู้ใช้เปิดไหม) ใช้ตัดสินว่าจะแสดงปุ่ม "ให้ AI ช่วยตรวจ" ในหน้ายืนยัน
 
   // โหลดหมวดหมู่จาก API
@@ -373,11 +376,21 @@ export default function Transactions() {
 
   // ยืนยันรายการที่ได้จาก AI และบันทึกลงระบบ
   // รายงานผลตอบรับของผู้ใช้ต่อรายการที่ AI สกัด (ไม่ส่งเนื้อหา ใช้วัดความแม่นยำ) ล้มเหลวก็ไม่กระทบการใช้งาน
+  //  ร่างจากกฎก็รายงานเหมือนกัน (มีบันทึกสถิติแยก) / confirmed แนบเวลาที่อยู่ในการ์ด และบอกว่าแก้หมวดไปเป็นหมวดที่สร้างเองหรือไม่
   const reportAi = (draft, action, data) => {
-    if (!draft || !draft.ai || !draft.ai.event_id || !api.aiFeedback) return;
-    const body = { action };
-    if (action === 'confirmed' && data) body.edited = editedFields(draft, data);
-    Promise.resolve(api.aiFeedback(draft.ai.event_id, body)).catch(() => {});
+    if (!draft || !api.aiFeedback) return;
+    const shownAt = draftShownAt.current;
+    statsEventId(draft).then((id) => {
+      if (!id) return;
+      const body = { action };
+      if (action === 'confirmed' && data) {
+        body.edited = editedFields(draft, data);
+        if (shownAt) body.confirm_ms = Date.now() - shownAt;
+        const cat = cats.find((c) => String(c.category_id) === String(data.category_id));
+        if (body.edited.category && cat && !cat.is_default) body.custom_category = true;
+      }
+      return Promise.resolve(api.aiFeedback(id, body));
+    }).catch(() => {});
   };
 
   const skipAiDraft = () => {
@@ -399,7 +412,8 @@ export default function Transactions() {
   };
 
   const confirmAiDraft = async (data, meta) => {
-    await api.createTransaction(data);
+    const evId = await statsEventId(aiDraft); // ผูกรายการกับบันทึกสถิติ (ใช้นับ "แก้ทีหลัง") ไม่มีก็บันทึกตามปกติ
+    await api.createTransaction(evId ? { ...data, ai_event_id: evId } : data);
 
     reportAi(aiDraft, 'confirmed', data);
     // ผู้ใช้เคยให้ AI ตรวจแล้วเลือกเก็บค่าของกฎ: รายงานว่าแก้ฟิลด์ไหนจากที่กฎอ่านได้ (วัดความแม่นของกฎเทียบกับ AI)

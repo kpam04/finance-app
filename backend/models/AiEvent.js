@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 // อัตราสำเร็จ ความหน่วง และอัตราที่ผู้ใช้ต้องแก้ไขรายการที่ AI สกัดได้ (แยกตามฟิลด์)
 const schema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-  kind: { type: String, enum: ['parse-text', 'parse-receipt', 'plan-advice'], default: 'parse-text' },
+  kind: { type: String, enum: ['parse-text', 'parse-receipt', 'plan-advice', 'rules-text'], default: 'parse-text' }, // rules-text = ใช้การแยกแบบกฎแทน AI
   inputSource: { type: String, enum: ['typed', 'voice', 'image', 'plan'], default: 'typed' },
   model: { type: String, default: '' },
   ok: { type: Boolean, default: true },
@@ -50,6 +50,19 @@ const schema = new mongoose.Schema({
   rulesEditedDate: { type: Number, default: 0 },
   rulesEditedType: { type: Number, default: 0 },
   rulesEditedNote: { type: Number, default: 0 },
+  // ---- เพิ่มรอบ ai-stats (services/aiStats.js) ----
+  clientRef: { type: String, default: '' }, // รหัสสุ่มจากหน้าเว็บต่อคำขอ (ใช้จับคู่กรณีหน้าเว็บรอเกินเวลาแล้วใช้กฎแทน)
+  timeoutRef: { type: String, default: '' }, // เฉพาะ rules-text ที่เกิดเพราะรอ AI เกินเวลา: clientRef ของคำขอ AI นั้น
+  fallbackReason: { type: String, default: '' }, // เฉพาะ rules-text: consent_off | quota | rate | busy | timeout | cancel | empty | policy | unavailable | error
+  confirmMsTotal: { type: Number, default: 0 }, // เวลารวมที่ผู้ใช้อยู่ในการ์ดยืนยันก่อนกดยืนยัน (มิลลิวินาที)
+  quickConfirms: { type: Number, default: 0 },
+  confirmedUnedited: { type: Number, default: 0 }, // ยืนยันโดยไม่แก้ช่องใดเลย // กดยืนยันเร็วกว่า 2 วินาที (อาจไม่ได้ตรวจ)
+  editedCategoryCustom: { type: Number, default: 0 }, // แก้หมวดไปเป็นหมวดที่ผู้ใช้สร้างเอง (มักเป็นความชอบ ไม่ใช่ความผิด)
+  lateEdits: { type: Number, default: 0 }, // รายการถูกแก้ในหน้ารายการภายใน 7 วันหลังบันทึก
+  lateEditedAmount: { type: Number, default: 0 },
+  lateEditedCategory: { type: Number, default: 0 },
+  lateEditedDate: { type: Number, default: 0 },
+  lateEditedNote: { type: Number, default: 0 },
 }, { timestamps: true });
 
 schema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 365 }); // เก็บ 1 ปี

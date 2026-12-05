@@ -5,6 +5,8 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const Category = require('../models/Category');
 const AiEvent = require('../models/AiEvent');
+const aiStats = require('../services/aiStats');
+const { logEvent } = aiStats;
 const { aiConfig, AiError, intEnv } = require('../services/ai/aiClient');
 const { parseTextWithAi } = require('../services/ai/parseText');
 const { parseReceiptWithEngines } = require('../services/ai/parseReceipt');
@@ -22,6 +24,19 @@ const AI_CONSENT_VERSION = '1.0';
 // 1.1 = ระบุว่ารูปอาจถูกส่งให้ Google Gemini เป็นตัวอ่านสำรองด้วย (ผู้ที่ยินยอมเวอร์ชัน 1.0 ต้องยินยอมใหม่)
 const AI_IMAGE_CONSENT_VERSION = '1.1'; // ข้อความขอความยินยอมให้ส่ง "รูปใบเสร็จ" ไปบริการ AI ภายนอก (แยกจากการส่งข้อความ)
 const MAX_TEXT = 300;
+
+// รหัสอ้างอิงสุ่มจากหน้าเว็บ (ไม่มีข้อมูลส่วนตัว) ใช้จับคู่คำขอ AI กับกรณีหน้าเว็บรอเกินเวลาแล้วใช้กฎแทน
+const cleanRef = (v) => (typeof v === 'string' && /^[a-z0-9-]{6,40}$/i.test(v) ? v : '');
+
+// จำกัดการบันทึก "ใช้กฎแทน" ต่อผู้ใช้ต่อนาที (กันส่งรัว ๆ ทำให้สถิติเพี้ยน)
+const rulesPerMinute = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  keyGenerator: (req) => String(req.userId),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (req, res) => res.json({ success: true, data: { event_id: null } }),
+});
 
 const fail = (res, status, message, code) => res.status(status).json({ success: false, message, ...(code ? { code } : {}) });
 
@@ -126,13 +141,21 @@ router.post('/parse-text', perMinute, async (req, res) => {
     const user = await User.findById(req.userId).select('policyVersion').lean();
     if (!policyAccepted(user)) return fail(res, 403, 'กรุณายอมรับนโยบายความเป็นส่วนตัวเวอร์ชันล่าสุดก่อนใช้ AI', 'POLICY_REQUIRED');
 
+    const inputSource = req.body.source === 'voice' ? 'voice' : 'typed';
+    const clientRef = cleanRef(req.body.client_ref);
+    // ถูกปฏิเสธก่อนเรียก AI: บันทึกไว้ด้วย (ไม่นับเป็นการเรียกที่ล้มเหลวของบริการ ดูจาก errorCode QUOTA / BUSY_LOCAL)
     const quota = await checkAndBump(req.userId);
-    if (!quota.ok) return fail(res, 429, `ใช้ AI ครบ ${quota.limit} ครั้งของวันนี้แล้ว ระบบจะใช้การแยกแบบกฎแทน (ใช้ AI ได้อีกครั้งหลังเที่ยงคืน)`, 'AI_QUOTA');
-    if (!globalAllow()) return fail(res, 503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY');
+    if (!quota.ok) {
+      logEvent({ user: req.userId, inputSource, clientRef, ok: false, errorCode: 'QUOTA' });
+      return fail(res, 429, `ใช้ AI ครบ ${quota.limit} ครั้งของวันนี้แล้ว ระบบจะใช้การแยกแบบกฎแทน (ใช้ AI ได้อีกครั้งหลังเที่ยงคืน)`, 'AI_QUOTA');
+    }
+    if (!globalAllow()) {
+      logEvent({ user: req.userId, inputSource, clientRef, ok: false, errorCode: 'BUSY_LOCAL' });
+      return fail(res, 503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY');
+    }
 
     const cats = await Category.find({ $or: [{ user: null }, { user: req.userId }] }).lean();
     const categories = cats.filter((c) => !c.hidden).map((c) => ({ id: c._id, name: c.name, type: c.type }));
-    const inputSource = req.body.source === 'voice' ? 'voice' : 'typed';
 
     let result;
     try {
@@ -140,7 +163,7 @@ router.post('/parse-text', perMinute, async (req, res) => {
     } catch (e) {
       const code = e instanceof AiError ? e.code : 'UNAVAILABLE';
       if (code === 'AUTH') console.error('[ai] บริการ AI ปฏิเสธคีย์ ตรวจ AI_API_KEY');
-      await AiEvent.create({ user: req.userId, inputSource, model: cfg.model, ok: false, errorCode: code, latencyMs: Date.now() - started }).catch(() => {});
+      await logEvent({ user: req.userId, inputSource, clientRef, model: cfg.model, ok: false, errorCode: code, latencyMs: Date.now() - started });
       const map = {
         BUSY: [503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY'],
         BAD_OUTPUT: [503, 'AI ตอบกลับในรูปแบบที่ใช้ไม่ได้', 'AI_BAD_OUTPUT'],
@@ -149,13 +172,13 @@ router.post('/parse-text', perMinute, async (req, res) => {
       return fail(res, status, message, c);
     }
 
-    const event = await AiEvent.create({
-      user: req.userId, inputSource, model: result.model, ok: true, latencyMs: result.latencyMs,
+    const event = await logEvent({
+      user: req.userId, inputSource, clientRef, model: result.model, ok: true, latencyMs: result.latencyMs,
       redactions: result.redactions, itemsReturned: result.items.length,
     });
     res.json({
       success: true,
-      data: { items: result.items, event_id: String(event._id), model: result.model, redactions: result.redactions },
+      data: { items: result.items, event_id: event ? String(event._id) : null, model: result.model, redactions: result.redactions },
     });
   } catch (e) {
     console.error('[ai/parse-text]', e.message);
@@ -178,10 +201,16 @@ router.post('/parse-receipt', receiptPerMinute, async (req, res) => {
     if (!policyAccepted(user)) return fail(res, 403, 'กรุณายอมรับนโยบายความเป็นส่วนตัวเวอร์ชันล่าสุดก่อนใช้ AI', 'POLICY_REQUIRED');
 
     const quota = await checkAndBump(req.userId, new Date(), { field: 'receipts', limit: receiptDailyLimit() });
-    if (!quota.ok) return fail(res, 429, `เพิ่มจากรูปครบ ${quota.limit} ใบของวันนี้แล้ว กรอกรายการเองได้ตามปกติ (ใช้ได้อีกครั้งหลังเที่ยงคืน)`, 'AI_QUOTA');
+    if (!quota.ok) {
+      logEvent({ user: req.userId, kind: 'parse-receipt', inputSource: 'image', ok: false, errorCode: 'QUOTA' });
+      return fail(res, 429, `เพิ่มจากรูปครบ ${quota.limit} ใบของวันนี้แล้ว กรอกรายการเองได้ตามปกติ (ใช้ได้อีกครั้งหลังเที่ยงคืน)`, 'AI_QUOTA');
+    }
     // ตัวไหนเต็มเพดานต่อนาทีของตัวเอง ข้ามไปใช้ตัวที่เหลือ (ถ้าไม่เหลือเลย = หนาแน่น)
     const usable = engines.filter((e) => (e === 'gemini' ? geminiGlobalAllow() : ocrGlobalAllow()));
-    if (!usable.length) return fail(res, 503, 'ระบบอ่านใบเสร็จถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY');
+    if (!usable.length) {
+      logEvent({ user: req.userId, kind: 'parse-receipt', inputSource: 'image', ok: false, errorCode: 'BUSY_LOCAL' });
+      return fail(res, 503, 'ระบบอ่านใบเสร็จถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY');
+    }
     // ถ้ายังมีตัวสำรองต่อท้าย ตัวหลักได้เวลาสั้นลง (ค่าเริ่มต้น 35 วินาที) เพื่อสลับไปตัวสำรองไวขึ้น
     const primaryMs = intEnv(process.env.AI_RECEIPT_PRIMARY_TIMEOUT_MS, 35000);
     const plan = usable.map((name, i) => ({ name, budgetMs: i < usable.length - 1 ? primaryMs : undefined }));
@@ -195,7 +224,7 @@ router.post('/parse-receipt', receiptPerMinute, async (req, res) => {
     } catch (e) {
       const code = e instanceof AiError ? e.code : 'UNAVAILABLE';
       if (code === 'AUTH') console.error('[ai] บริการ AI ปฏิเสธคีย์ ตรวจ AI_API_KEY');
-      await AiEvent.create({ user: req.userId, kind: 'parse-receipt', inputSource: 'image', model: cfg.ocrModel, ok: false, errorCode: code, latencyMs: Date.now() - started, attemptsLog: e.attempts || [], fallbackUsed: (e.attempts || []).length > 1 }).catch(() => {});
+      await logEvent({ user: req.userId, kind: 'parse-receipt', inputSource: 'image', model: cfg.ocrModel, ok: false, errorCode: code, latencyMs: Date.now() - started, attemptsLog: e.attempts || [], fallbackUsed: (e.attempts || []).length > 1 });
       const map = {
         BUSY: [503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY'],
         BAD_OUTPUT: [503, 'อ่านใบเสร็จไม่สำเร็จ (ผลที่ได้ใช้ไม่ได้) ลองถ่ายให้ชัดขึ้นหรือกรอกเอง', 'AI_BAD_OUTPUT'],
@@ -205,7 +234,7 @@ router.post('/parse-receipt', receiptPerMinute, async (req, res) => {
       return fail(res, status, message, c);
     }
 
-    const event = await AiEvent.create({
+    const event = await logEvent({
       user: req.userId, kind: 'parse-receipt', inputSource: 'image', model: result.model, ok: true, latencyMs: result.latencyMs, ocrMs: result.ocrMs,
       redactions: result.redactions, itemsReturned: 1, docType: result.receipt.document_type, totalMismatch: !!result.item.flags.total_mismatch,
       engine: result.engine, fallbackUsed: result.attempts.length > 1, attemptsLog: result.attempts,
@@ -215,7 +244,7 @@ router.post('/parse-receipt', receiptPerMinute, async (req, res) => {
       data: {
         items: [result.item],
         receipt: result.receipt,
-        event_id: String(event._id),
+        event_id: event ? String(event._id) : null,
         model: result.model,
         ocr_model: result.ocrModel,
         engine: result.engine, // typhoon | gemini (ตัวที่ได้ผลจริง)
@@ -236,6 +265,7 @@ router.post('/parse-receipt', receiptPerMinute, async (req, res) => {
 //  compared (แนบ diff, client_ms)         : ผู้ใช้กดให้ AI ตรวจ และ AI เห็นต่างจากฟอร์มที่ฟิลด์ไหน / ใช้เวลารอกี่ มิลลิวินาที
 //  adopted / kept                         : ผู้ใช้เลือกใช้ผลของ AI / เก็บค่าของกฎไว้
 //  rules_confirmed (แนบ edited)           : ผู้ใช้เก็บค่าของกฎไว้แล้วกดยืนยัน แก้ฟิลด์ไหนจากที่กฎอ่านได้
+//  confirmed แนบ confirm_ms (เวลาที่อยู่ในการ์ดก่อนกดยืนยัน) และ custom_category (แก้หมวดไปเป็นหมวดที่สร้างเอง) ได้
 const FIELD_KEYS = ['amount', 'category', 'date', 'type', 'note'];
 const cap = (k) => k.charAt(0).toUpperCase() + k.slice(1);
 const flagsToInc = (obj, prefix) => {
@@ -245,8 +275,31 @@ const flagsToInc = (obj, prefix) => {
 };
 const ACTIONS = ['confirmed', 'skipped', 'cancelled', 'compared', 'adopted', 'kept', 'rules_confirmed'];
 
+// หน้าเว็บใช้การแยกแบบกฎแทน AI (ไม่ยินยอม / โควตาหมด / AI ช้าเกิน / ผิดพลาด ฯลฯ): สร้างบันทึกไว้นับว่าผู้ใช้ต้องแก้ช่องไหน
+//  เทียบความแม่นของกฎกับ AI ได้ ไม่ส่งข้อความมา (มีแค่แหล่งที่มา เหตุผล และรหัสอ้างอิงคำขอ AI ที่หมดเวลา)
+const RULES_REASONS = ['consent_off', 'quota', 'rate', 'busy', 'timeout', 'cancel', 'empty', 'policy', 'unavailable', 'error'];
+router.post('/events/rules', rulesPerMinute, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const event = await logEvent({
+      user: req.userId,
+      kind: 'rules-text',
+      inputSource: b.source === 'voice' ? 'voice' : 'typed',
+      engine: 'rules',
+      fallbackReason: RULES_REASONS.includes(b.reason) ? b.reason : 'error',
+      timeoutRef: b.reason === 'timeout' ? cleanRef(b.timeout_ref) : '',
+      itemsReturned: 1,
+    });
+    res.json({ success: true, data: { event_id: event ? String(event._id) : null } });
+  } catch (e) {
+    console.error('[ai/rules-event]', e.message);
+    res.json({ success: true, data: { event_id: null } });
+  }
+});
+
 router.put('/events/:id/feedback', async (req, res) => {
   try {
+    if (!aiStats.enabled()) return res.json({ success: true });
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'ไม่พบข้อมูล');
     const { action, edited, diff, client_ms: clientMs } = req.body || {};
     if (!ACTIONS.includes(action)) return fail(res, 400, 'ข้อมูลไม่ถูกต้อง');
@@ -254,7 +307,16 @@ router.put('/events/:id/feedback', async (req, res) => {
     if (!ev) return fail(res, 404, 'ไม่พบข้อมูล');
 
     let inc = {};
-    if (action === 'confirmed') inc = { confirmed: 1, ...flagsToInc(edited, 'edited') };
+    if (action === 'confirmed') {
+      inc = { confirmed: 1, ...flagsToInc(edited, 'edited') };
+      if (Object.keys(inc).length === 1) inc.confirmedUnedited = 1;
+      const ms = Number(req.body.confirm_ms);
+      if (Number.isFinite(ms) && ms >= 0 && ms <= 600000) {
+        inc.confirmMsTotal = Math.round(ms);
+        if (ms < aiStats.QUICK_CONFIRM_MS) inc.quickConfirms = 1;
+      }
+      if (edited && edited.category === true && req.body.custom_category === true) inc.editedCategoryCustom = 1;
+    }
     else if (action === 'skipped' || action === 'cancelled' || action === 'adopted' || action === 'kept') inc = { [action]: 1 };
     else if (action === 'rules_confirmed') inc = { rulesConfirmed: 1, ...flagsToInc(edited, 'rulesEdited') };
     else if (action === 'compared') {

@@ -122,6 +122,7 @@ export const api = {
   aiConsent: (data) => request('/ai/consent', { method: 'PUT', body: data }),
   aiParseText: (data, signal) => request('/ai/parse-text', { method: 'POST', body: data, signal }), // signal: ยกเลิกได้ (ผู้ใช้กดยกเลิก หรือรอเกินเวลา)
   aiFeedback: (eventId, data) => request(`/ai/events/${eventId}/feedback`, { method: 'PUT', body: data }),
+  aiRulesEvent: (data) => request('/ai/events/rules', { method: 'POST', body: data }), // สถิติ: ครั้งที่ใช้การแยกแบบกฎแทน AI (ไม่ส่งข้อความ)
   aiParseReceipt: (data, signal) => request('/ai/parse-receipt', { method: 'POST', body: data, signal }), // ส่งรูปใบเสร็จ (ย่อแล้ว) ให้ AI อ่าน
 
   // วางแผน: วิเคราะห์พฤติกรรม + เป้าหมายการออม + ให้ AI เขียนคำแนะนำจากตัวเลขสรุป (ผู้ใช้กดเอง)

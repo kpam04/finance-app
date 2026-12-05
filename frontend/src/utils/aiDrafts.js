@@ -45,6 +45,21 @@ export const FALLBACK_REASON = {
 };
 export const fallbackReasonFor = (err) => FALLBACK_REASON[err && err.code] || 'ระบบ AI ใช้ไม่ได้ชั่วคราว';
 
+// รหัสเหตุผลสั้น ๆ สำหรับสถิติ "ใช้กฎแทน AI" (ส่งหลังบ้าน ไม่ใช่ข้อความที่แสดง)
+const RULES_CODE = { AI_QUOTA: 'quota', AI_RATE: 'rate', AI_BUSY: 'busy', AI_EMPTY: 'empty', POLICY_REQUIRED: 'policy', AI_CONSENT_REQUIRED: 'consent_off', AI_UNAVAILABLE: 'unavailable' };
+export const rulesCodeFor = (err) => RULES_CODE[err && err.code] || 'error';
+
+// รหัสบันทึกสถิติของร่างรายการ: ร่างจาก AI มีรหัสทันที / ร่างจากกฎรอผลการสร้างบันทึก (ไม่เกิน waitMs) ไม่ได้ก็คืน null
+export function statsEventId(draft, waitMs = 1500) {
+  if (!draft) return Promise.resolve(null);
+  if (draft.ai && draft.ai.event_id) return Promise.resolve(draft.ai.event_id);
+  if (!draft.stats_event) return Promise.resolve(null);
+  return Promise.race([
+    Promise.resolve(draft.stats_event).catch(() => null),
+    new Promise((r) => setTimeout(() => r(null), waitMs)),
+  ]);
+}
+
 const TYPE_TH = { expense: 'รายจ่าย', income: 'รายรับ' };
 const fmtDateTh = (iso) => {
   const t = new Date(`${iso}T00:00:00`);

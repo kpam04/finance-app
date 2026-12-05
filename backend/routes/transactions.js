@@ -10,6 +10,7 @@ const { parseAmount, cleanNote, yearInRange } = require('../utils/inputRules');
 const { syncFromTransaction } = require('./installments');
 const { statsFor, checkCategorySpike } = require('../services/unusual');
 const { bangkokToday } = require('../services/plan/dateUtil');
+const aiStats = require('../services/aiStats');
 
 const UNUSUAL_FLAGS = ['warned', 'corrected'];
 // รายจ่ายของเดือนปัจจุบัน: ตรวจว่ายอดทั้งเดือนของหมวดสูงผิดปกติไหม (แจ้งกระดิ่ง) ไม่รอผล ไม่ให้กระทบการบันทึก
@@ -224,8 +225,10 @@ router.post('/', async (req, res) => {
       }
     }
 
+    const aiEvent = await aiStats.ownEventId(req.userId, req.body.ai_event_id); // มาจากการ์ดยืนยัน AI/กฎ (ไม่บังคับ)
     const t = await Transaction.create({
       user: req.userId,
+      ai_event: aiEvent,
       category: category_id,
       type,
       amount,
@@ -276,6 +279,7 @@ router.put('/:id', async (req, res) => {
     if (!t) return res.status(404).json({ success: false, message: 'ไม่พบรายการ' });
 
     const before = { category: t.category, date: t.date }; // งบเดิมของรายการนี้ (เผื่อย้ายหมวด/เปลี่ยนวันที่)
+    const orig = { amount: t.amount, category: t.category, date: t.date, note: t.note }; // ใช้นับสถิติ "แก้ทีหลัง" ของรายการจาก AI/กฎ
 
     const b = req.body;
     let changed = false;
@@ -364,6 +368,7 @@ router.put('/:id', async (req, res) => {
     }
     if (t.type === 'expense' && !t.goal && UNUSUAL_FLAGS.includes(b.unusual)) t.unusual = b.unusual;
     await t.save();
+    aiStats.lateEdit(req.userId, t, orig, t);
     if (t.installment) await syncFromTransaction(t); // รายจ่ายจากงวดผ่อน: แก้ยอด → ยอดที่จ่ายของงวดนั้นเปลี่ยนตาม
     if (t.type === 'expense') {
       await checkBudgetAlert(req.userId, t.category, t.date);

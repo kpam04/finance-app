@@ -16,6 +16,7 @@ const schema = new mongoose.Schema({
   goal_name: { type: String, default: '' },                                        // ชื่อเป้า ณ ตอนบันทึก (ยังแสดงได้หลังลบเป้า)
   goal_used: { type: Number, default: 0, min: 0 },
   reason:    { type: String, default: '', maxlength: 100 },                         // เหตุผลที่ถอน (ไม่บังคับ แก้ไม่ได้)
+  ai_event:  { type: mongoose.Schema.Types.ObjectId, ref: 'AiEvent', default: null }, // รายการที่บันทึกจากการ์ดยืนยัน AI/กฎ (ใช้นับ "แก้ทีหลัง" เท่านั้น ไม่มีผลกับการคำนวณ)
   // ตรวจยอดผิดปกติตอนบันทึก (เก็บไว้ทำสถิติ): warned = บันทึกตอนมีคำเตือน / corrected = เคยขึ้นคำเตือนแล้วผู้ใช้แก้ยอดจนหาย
   unusual: { type: String, enum: ['warned', 'corrected'], default: null },
 }, { timestamps: true });

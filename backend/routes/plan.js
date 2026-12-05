@@ -12,6 +12,7 @@ const Installment = require('../models/Installment');
 const Recurring = require('../models/Recurring');
 const PlanAdvice = require('../models/PlanAdvice');
 const AiEvent = require('../models/AiEvent');
+const { logEvent } = require('../services/aiStats');
 const { aiConfig, AiError, intEnv } = require('../services/ai/aiClient');
 const { checkAndBump, planDailyLimit, usedToday, globalAllow } = require('../services/ai/quota');
 const { analyzeMonth } = require('../services/plan/loadMonth');
@@ -242,8 +243,14 @@ router.post('/advice', perMinute, async (req, res) => {
     const { analysis, goalEvals, facts } = await loadPlan(req.userId);
     if (!analysis.data.has_data) return fail(res, 422, 'ยังไม่มีข้อมูลเพียงพอให้วิเคราะห์ ลองบันทึกรายการก่อน', 'PLAN_NO_DATA');
     const quota = await checkAndBump(req.userId, new Date(), { field: 'plans', limit: planDailyLimit() });
-    if (!quota.ok) return fail(res, 429, `ขอคำแนะนำจาก AI ครบ ${quota.limit} ครั้งของวันนี้แล้ว ยังดูคำแนะนำจากระบบได้ (ขอใหม่ได้หลังเที่ยงคืน)`, 'AI_QUOTA');
-    if (!globalAllow()) return fail(res, 503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY');
+    if (!quota.ok) {
+      logEvent({ user: req.userId, kind: 'plan-advice', inputSource: 'plan', ok: false, errorCode: 'QUOTA' });
+      return fail(res, 429, `ขอคำแนะนำจาก AI ครบ ${quota.limit} ครั้งของวันนี้แล้ว ยังดูคำแนะนำจากระบบได้ (ขอใหม่ได้หลังเที่ยงคืน)`, 'AI_QUOTA');
+    }
+    if (!globalAllow()) {
+      logEvent({ user: req.userId, kind: 'plan-advice', inputSource: 'plan', ok: false, errorCode: 'BUSY_LOCAL' });
+      return fail(res, 503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY');
+    }
 
     let result;
     try {
@@ -251,7 +258,7 @@ router.post('/advice', perMinute, async (req, res) => {
     } catch (e) {
       const code = e instanceof AiError ? e.code : 'UNAVAILABLE';
       if (code === 'AUTH') console.error('[ai] บริการ AI ปฏิเสธคีย์ ตรวจ AI_API_KEY');
-      await AiEvent.create({ user: req.userId, kind: 'plan-advice', inputSource: 'plan', model: cfg.model, ok: false, errorCode: code, latencyMs: Date.now() - started }).catch(() => {});
+      await logEvent({ user: req.userId, kind: 'plan-advice', inputSource: 'plan', model: cfg.model, ok: false, errorCode: code, latencyMs: Date.now() - started });
       const map = {
         BUSY: [503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY'],
         BAD_OUTPUT: [503, 'AI ตอบคำแนะนำที่ผ่านการตรวจไม่ได้ ลองใหม่อีกครั้ง (ยังดูคำแนะนำจากระบบได้)', 'AI_BAD_OUTPUT'],
@@ -260,15 +267,15 @@ router.post('/advice', perMinute, async (req, res) => {
       return fail(res, status, message, c);
     }
 
-    const event = await AiEvent.create({
+    const event = await logEvent({
       user: req.userId, kind: 'plan-advice', inputSource: 'plan', model: result.model, ok: true, latencyMs: Date.now() - started,
       itemsReturned: result.items.length, numbersChecked: result.checked, numbersOk: result.ok, itemsDropped: result.dropped,
     });
     const items = result.items.map((i) => ({ tag: i.tag, text: i.text, facts_used: i.facts_used, rating: 0 }));
     const generated_at = new Date();
-    await PlanAdvice.updateOne({ user: req.userId, month: analysis.month }, { $set: { items, model: result.model, event: event._id, generated_at, data_sig: dataSignature(analysis), goals_sig: goalsSignature(goalEvals) } }, { upsert: true });
+    await PlanAdvice.updateOne({ user: req.userId, month: analysis.month }, { $set: { items, model: result.model, event: event ? event._id : null, generated_at, data_sig: dataSignature(analysis), goals_sig: goalsSignature(goalEvals) } }, { upsert: true });
     const ctx = await adviceCtx(req.userId, analysis, goalEvals);
-    res.json({ success: true, data: { items: decorateAdvice(items.map((i) => ({ ...i, source: 'ai' })), ctx), generated_at, model: result.model, event_id: String(event._id), dropped: result.dropped, stale: false } });
+    res.json({ success: true, data: { items: decorateAdvice(items.map((i) => ({ ...i, source: 'ai' })), ctx), generated_at, model: result.model, event_id: event ? String(event._id) : null, dropped: result.dropped, stale: false } });
   } catch (e) {
     console.error('[plan/advice]', e.message);
     fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');

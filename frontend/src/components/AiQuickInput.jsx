@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { parseNaturalLanguage } from '../utils/aiParser.js';
 import { api } from '../api.js';
 import { prepareReceiptImage } from '../utils/receiptImage.js';
-import { receiptToDraft, receiptReady, itemsToDrafts, fallbackReasonFor } from '../utils/aiDrafts.js';
+import { receiptToDraft, receiptReady, itemsToDrafts, fallbackReasonFor, rulesCodeFor } from '../utils/aiDrafts.js';
 import { normalizeThaiNumbers } from '../utils/thaiNumbers.js';
 import { createSpeechSession, isSpeechSupported, SPEECH_MESSAGES } from '../utils/speechInput.js';
 import PrivacyModal from './PrivacyModal.jsx';
@@ -216,11 +216,18 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
     return draft;
   };
 
-  const openRules = (req, reason) => {
+  // code = รหัสเหตุผลสำหรับสถิติ (consent_off / quota / timeout ...) timeoutRef = รหัสอ้างอิงคำขอ AI ที่รอเกินเวลา
+  const openRules = (req, reason, code = 'unavailable', timeoutRef = '') => {
     const draft = rulesDraft(req, reason);
     if (!draft) {
       setMsg(req.source === 'voice' ? SPEECH_MESSAGES['no-speech'] : 'ไม่พบข้อความ กรุณาพิมพ์ใหม่');
       return;
+    }
+    // สถิติ (ไม่รอผล ไม่กระทบการใช้งาน): บันทึกว่าใช้กฎแทน AI เพื่อนับว่าผู้ใช้ต้องแก้ช่องไหน
+    if (typeof api.aiRulesEvent === 'function') {
+      draft.stats_event = Promise.resolve(api.aiRulesEvent({ source: req.source, reason: code, ...(timeoutRef ? { timeout_ref: timeoutRef } : {}) }))
+        .then((r) => (r && r.data && r.data.event_id) || null)
+        .catch(() => null);
     }
     draftCb.current(draft);
     setText('');
@@ -236,14 +243,15 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
     aiCtrlRef.current = job;
     const timer = setTimeout(() => { job.why = 'timeout'; ctrl.abort(); }, AI_WAIT_MS);
     const started = Date.now();
+    const clientRef = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`; // รหัสสุ่มจับคู่กรณีรอเกินเวลา (สถิติ)
     try {
-      const res = await api.aiParseText({ text: req.parseText, source: req.source }, ctrl.signal);
+      const res = await api.aiParseText({ text: req.parseText, source: req.source, client_ref: clientRef }, ctrl.signal);
       bumpUsed('used_today');
       if (!alive.current || job.why) return;
       const data = res.data || {};
       const items = data.items || [];
       if (items.length === 0) {
-        openRules(req, fallbackReasonFor({ code: 'AI_EMPTY' }));
+        openRules(req, fallbackReasonFor({ code: 'AI_EMPTY' }), 'empty');
         return;
       }
       const drafts = itemsToDrafts(items, { rawText: req.raw, inputSource: req.source, eventId: data.event_id, model: data.model, redactions: data.redactions });
@@ -256,9 +264,9 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
       setText('');
     } catch (err) {
       if (!alive.current) return;
-      if (job.why === 'timeout') return openRules(req, `AI ตอบช้าเกิน ${AI_WAIT_MS / 1000} วินาที`);
-      if (job.why === 'cancel') return openRules(req, 'ยกเลิกการรอ AI');
-      openRules(req, fallbackReasonFor(err));
+      if (job.why === 'timeout') return openRules(req, `AI ตอบช้าเกิน ${AI_WAIT_MS / 1000} วินาที`, 'timeout', clientRef);
+      if (job.why === 'cancel') return openRules(req, 'ยกเลิกการรอ AI', 'cancel');
+      openRules(req, fallbackReasonFor(err), rulesCodeFor(err));
     } finally {
       clearTimeout(timer);
       if (aiCtrlRef.current === job) aiCtrlRef.current = null;
@@ -297,10 +305,10 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
       return;
     }
     const st = statusRef.current;
-    if (!st || !st.configured) return openRules(req); // ระบบ AI ยังไม่ตั้งค่า (หรือโหลดสถานะไม่ได้) ใช้กฎตามเดิม
+    if (!st || !st.configured) return openRules(req, undefined, 'unavailable'); // ระบบ AI ยังไม่ตั้งค่า (หรือโหลดสถานะไม่ได้) ใช้กฎตามเดิม
     // ยอมรับนโยบาย (รวมการใช้ AI) ตอนสมัครแล้ว: ใช้ AI ได้ทันที / โควตาวันนี้หมด = ใช้กฎ
     if (st.enabled && !(st.daily_limit > 0 && st.used_today >= st.daily_limit)) return runAi(req);
-    return openRules(req, st.enabled ? `ใช้ AI ครบ ${st.daily_limit} ครั้งของวันนี้แล้ว ระบบใช้การแยกแบบกฎแทน (ใช้ AI ได้อีกครั้งหลังเที่ยงคืน)` : undefined);
+    return openRules(req, st.enabled ? `ใช้ AI ครบ ${st.daily_limit} ครั้งของวันนี้แล้ว ระบบใช้การแยกแบบกฎแทน (ใช้ AI ได้อีกครั้งหลังเที่ยงคืน)` : undefined, st.enabled ? 'quota' : 'consent_off');
   };
 
   const handleText = (e) => {
