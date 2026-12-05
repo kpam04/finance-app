@@ -105,7 +105,13 @@ function toYear(y) {
   return n >= 2400 ? { year: n - 543, be: true } : { year: n, be: false };
 }
 
-function makeIso(d, m, yRaw, today) {
+function makeIso(dIn, mIn, yRaw, today) {
+  // ใบเสร็จไทยส่วนใหญ่เขียน วัน/เดือน/ปี แต่บางร้าน (เช่น ระบบ POS ต่างประเทศ) เขียน เดือน/วัน/ปี
+  // ถ้าตัวที่สองเกิน 12 (เป็นเดือนไม่ได้) และตัวแรกไม่เกิน 12 = แบบ เดือน/วัน แน่นอน สลับให้ (11/22/69 -> 22 พ.ย.)
+  // ถ้ากำกวม (ทั้งคู่ไม่เกิน 12) ใช้แบบไทย วัน/เดือน ตามเดิม
+  const swap = mIn > 12 && dIn >= 1 && dIn <= 12;
+  const d = swap ? mIn : dIn;
+  const m = swap ? dIn : mIn;
   const { year, be } = toYear(yRaw);
   const iso = `${year}-${pad(m)}-${pad(d)}`;
   const t = new Date(`${iso}T00:00:00Z`);
