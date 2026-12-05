@@ -105,6 +105,16 @@ function validateReceipt(raw, { categories, today, ocrText = '' }) {
     }
   } else if (ruleDates.length && !ruleDates.some((d) => d.iso === date)) {
     flags.date_conflict = true; // วันที่ของ LLM ไม่ตรงกับวันที่ใด ๆ ในข้อความ OCR
+    // ใบเสร็จไทยเขียน วัน/เดือน/ปี เสมอ แต่ LLM บางครั้งอ่านเป็น เดือน/วัน (03/12/69 -> 12 มี.ค. แทน 3 ธ.ค.)
+    // ใช้วันที่ของกฎแทนเมื่อ (ก) วันที่ของ LLM คือวันกับเดือนสลับกันของวันที่ที่กฎพบ หรือ (ข) กฎพบวันที่เดียว (ไม่กำกวม)
+    // ยังติดธง date_conflict ไว้ให้การ์ดยืนยันเน้นช่องวันที่ให้ผู้ใช้ตรวจ
+    const swapped = `${date.slice(0, 4)}-${date.slice(8, 10)}-${date.slice(5, 7)}`;
+    const pick = ruleDates.find((d) => d.iso === swapped) || (ruleDates.length === 1 ? ruleDates[0] : null);
+    if (pick) {
+      date = pick.iso;
+      flags.date_from_rules = true;
+      flags.date_converted_be = pick.be;
+    }
   }
 
   // หมวด: ต้องตรงกับหมวดรายจ่ายของผู้ใช้ ไม่ตรง = หมวดสำรอง "อื่นๆ" ติดธงเดา

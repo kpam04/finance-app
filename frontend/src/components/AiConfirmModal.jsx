@@ -183,7 +183,7 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
             <div>
               <label style={label}>วันที่</label>
               <input style={flagDate ? { ...field, ...warnRing } : field} type="date" value={form.transaction_date} onChange={set('transaction_date')} required />
-              {flagDate && <div data-flag-date style={hint}>{ai.flags.date_conflict ? 'วันที่ที่ AI อ่าน ไม่ตรงกับวันที่ที่พบในใบเสร็จ ตรวจอีกครั้ง' : isReceipt ? 'AI ไม่พบวันที่ในใบเสร็จ ใช้วันนี้ให้' : 'AI ไม่พบวันที่ในข้อความ ใช้วันนี้ให้'}</div>}
+              {flagDate && <div data-flag-date style={hint}>{ai.flags.date_conflict ? (ai.flags.date_from_rules ? 'AI อ่านวันที่ไม่ตรงกับที่พบในใบเสร็จ ระบบใช้วันที่ในใบเสร็จให้ ตรวจอีกครั้ง' : 'วันที่ที่ AI อ่าน ไม่ตรงกับวันที่ที่พบในใบเสร็จ ตรวจอีกครั้ง') : isReceipt ? 'AI ไม่พบวันที่ในใบเสร็จ ใช้วันนี้ให้' : 'AI ไม่พบวันที่ในข้อความ ใช้วันนี้ให้'}</div>}
             </div>
           </div>
 

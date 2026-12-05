@@ -9,7 +9,13 @@ const { forecastFor } = require('./budgetForecast');
 const PACE_MIN_DAY = 5; // แจ้ง "ใช้เร็วกว่าแผน" ได้ตั้งแต่วันที่ 5 ของเดือน (ต้นเดือนรายการน้อย สัดส่วนแกว่งง่าย)
 
 const oid = (v) => new mongoose.Types.ObjectId(String(v));
-const pct1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
+// สัดส่วนที่ใช้ไปแบบเดียวกับหน้าอื่นในแอป (ratioLabel): ไม่เกิน 100% แสดงเป็น % / เกินแสดงเป็น "เท่า"
+function ratioText(usedPct) {
+  const p = Math.round(usedPct);
+  if (p <= 100) return `${p}%`;
+  const r = usedPct / 100;
+  return `${r < 1.1 ? r.toFixed(2) : (Math.round(r * 10) / 10).toFixed(1)} เท่า`;
+}
 
 // ระดับตามสัดส่วนที่ใช้ไป: 0 ปกติ, 1 ถึงเกณฑ์ที่ตั้ง (เช่น 80%), 2 ถึงหรือเกิน 100%
 function levelFor(usedPct, threshold) {
@@ -19,8 +25,12 @@ function levelFor(usedPct, threshold) {
 }
 
 function buildMessage(level, name, usedPct, threshold) {
-  if (level === 2) return `หมวด "${name}" ใช้จ่ายถึงหรือเกินวงเงินงบประมาณแล้ว (${pct1(usedPct)}%)`;
-  return `หมวด "${name}" ใช้จ่ายถึง ${pct1(usedPct)}% ของงบประมาณแล้ว (เกณฑ์แจ้งเตือน ${threshold}%)`;
+  if (level === 2) {
+    return Math.round(usedPct) <= 100
+      ? `หมวด "${name}" ใช้ครบวงเงินงบประมาณแล้ว`
+      : `หมวด "${name}" ใช้เกินวงเงินงบประมาณแล้ว (${ratioText(usedPct)})`;
+  }
+  return `หมวด "${name}" ใช้จ่ายถึง ${ratioText(usedPct)} ของงบประมาณแล้ว (เกณฑ์แจ้งเตือน ${threshold}%)`;
 }
 
 async function spentFor(userId, categoryId, month, year) {
