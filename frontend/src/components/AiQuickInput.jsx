@@ -216,7 +216,7 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
     return draft;
   };
 
-  // code = รหัสเหตุผลสำหรับสถิติ (consent_off / quota / timeout ...) timeoutRef = รหัสอ้างอิงคำขอ AI ที่รอเกินเวลา
+  // code = รหัสเหตุผลสำหรับสถิติ (consent_off / quota / timeout ...) timeoutRef = รหัสอ้างอิงคำขอ AI ที่รอเกินเวลา/ผู้ใช้ยกเลิก
   const openRules = (req, reason, code = 'unavailable', timeoutRef = '') => {
     const draft = rulesDraft(req, reason);
     if (!draft) {
@@ -265,7 +265,7 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
     } catch (err) {
       if (!alive.current) return;
       if (job.why === 'timeout') return openRules(req, `AI ตอบช้าเกิน ${AI_WAIT_MS / 1000} วินาที`, 'timeout', clientRef);
-      if (job.why === 'cancel') return openRules(req, 'ยกเลิกการรอ AI', 'cancel');
+      if (job.why === 'cancel') return openRules(req, 'ยกเลิกการรอ AI', 'cancel', clientRef);
       openRules(req, fallbackReasonFor(err), rulesCodeFor(err));
     } finally {
       clearTimeout(timer);

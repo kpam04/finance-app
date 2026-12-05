@@ -15,8 +15,10 @@ function percentile(values, p) {
 function summarize(events) {
   const users = new Set(events.map((e) => String(e.user))).size;
 
-  // คำขอ AI ที่หน้าเว็บรอเกินเวลาแล้วใช้กฎแทน (จับคู่ด้วยรหัสอ้างอิง)
-  const timeoutRefs = new Set(events.filter((e) => kindOf(e) === 'rules-text' && e.timeoutRef).map((e) => e.timeoutRef));
+  // คำขอ AI ที่ผู้ใช้ไม่ได้ใช้ผล เพราะหน้าเว็บรอเกินเวลา หรือผู้ใช้กดยกเลิกการรอ แล้วใช้กฎแทน (จับคู่ด้วยรหัสอ้างอิง)
+  const refsOf = (reason) => new Set(events.filter((e) => kindOf(e) === 'rules-text' && e.timeoutRef && (e.fallbackReason || 'timeout') === reason).map((e) => e.timeoutRef));
+  const timeoutRefs = refsOf('timeout');
+  const cancelRefs = refsOf('cancel');
 
   const calls = AI_KINDS.map((kind) => {
     const rows = events.filter((e) => kindOf(e) === kind);
@@ -33,6 +35,7 @@ function summarize(events) {
       p90Ms: percentile(lat, 90),
       fallback: okRows.filter((e) => e.fallbackUsed).length,
       clientTimeout: rows.filter((e) => e.clientRef && timeoutRefs.has(e.clientRef)).length,
+      clientCancel: rows.filter((e) => e.clientRef && cancelRefs.has(e.clientRef)).length,
     };
   }).filter((c) => c.total > 0);
 

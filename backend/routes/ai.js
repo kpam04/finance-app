@@ -276,7 +276,7 @@ const flagsToInc = (obj, prefix) => {
 const ACTIONS = ['confirmed', 'skipped', 'cancelled', 'compared', 'adopted', 'kept', 'rules_confirmed'];
 
 // หน้าเว็บใช้การแยกแบบกฎแทน AI (ไม่ยินยอม / โควตาหมด / AI ช้าเกิน / ผิดพลาด ฯลฯ): สร้างบันทึกไว้นับว่าผู้ใช้ต้องแก้ช่องไหน
-//  เทียบความแม่นของกฎกับ AI ได้ ไม่ส่งข้อความมา (มีแค่แหล่งที่มา เหตุผล และรหัสอ้างอิงคำขอ AI ที่หมดเวลา)
+//  เทียบความแม่นของกฎกับ AI ได้ ไม่ส่งข้อความมา (มีแค่แหล่งที่มา เหตุผล และรหัสอ้างอิงคำขอ AI ที่หมดเวลา/ถูกยกเลิก)
 const RULES_REASONS = ['consent_off', 'quota', 'rate', 'busy', 'timeout', 'cancel', 'empty', 'policy', 'unavailable', 'error'];
 router.post('/events/rules', rulesPerMinute, async (req, res) => {
   try {
@@ -287,7 +287,7 @@ router.post('/events/rules', rulesPerMinute, async (req, res) => {
       inputSource: b.source === 'voice' ? 'voice' : 'typed',
       engine: 'rules',
       fallbackReason: RULES_REASONS.includes(b.reason) ? b.reason : 'error',
-      timeoutRef: b.reason === 'timeout' ? cleanRef(b.timeout_ref) : '',
+      timeoutRef: b.reason === 'timeout' || b.reason === 'cancel' ? cleanRef(b.timeout_ref) : '',
       itemsReturned: 1,
     });
     res.json({ success: true, data: { event_id: event ? String(event._id) : null } });

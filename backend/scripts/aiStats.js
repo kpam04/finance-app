@@ -49,9 +49,10 @@ async function main() {
 
   console.log(`สถิติ AI ${days ? `${days} วันล่าสุด` : 'ทั้งหมด'} — ${events.length} บันทึก, ผู้ใช้ ${r.users} คน`);
 
-  table('1) การเรียก AI', ['งาน', 'ครั้ง', 'สำเร็จ', 'ปฏิเสธก่อนเรียก', 'ล้มเหลว', 'เวลาเฉลี่ย', 'เวลา p90', 'ใช้ตัวสำรอง', 'หน้าเว็บรอเกินเวลา'],
-    r.calls.map((c) => [KIND_TH[c.kind] || c.kind, c.total, pct(c.ok, c.total - c.rejected), c.rejected, c.failed, ms(c.avgMs), ms(c.p90Ms), c.kind === 'parse-receipt' ? pct(c.fallback, c.ok) : '-', c.kind === 'parse-text' ? `${c.clientTimeout} ครั้ง` : '-']));
+  table('1) การเรียก AI', ['งาน', 'ครั้ง', 'สำเร็จ', 'ปฏิเสธก่อนเรียก', 'ล้มเหลว', 'เวลาเฉลี่ย', 'เวลา p90', 'ใช้ตัวสำรอง', 'ไม่ได้ใช้ผล (หมดเวลา / ยกเลิก)'],
+    r.calls.map((c) => [KIND_TH[c.kind] || c.kind, c.total, pct(c.ok, c.total - c.rejected), c.rejected, c.failed, ms(c.avgMs), ms(c.p90Ms), c.kind === 'parse-receipt' ? pct(c.fallback, c.ok) : '-', c.kind === 'parse-text' ? `${c.clientTimeout} / ${c.clientCancel}` : '-']));
   console.log('   สำเร็จ % คิดจากครั้งที่เรียก AI จริง (ไม่รวมครั้งที่ถูกปฏิเสธก่อนเรียกเพราะโควตาหมด/หนาแน่น)');
+  console.log('   ไม่ได้ใช้ผล = AI ตอบสำเร็จแต่หน้าเว็บรอเกิน 10 วิ หรือผู้ใช้กดยกเลิกการรอ จึงใช้กฎแทน (นับเฉพาะข้อมูลตั้งแต่รอบนี้)');
   if (r.errors.length) table('   รหัสข้อผิดพลาด', ['งาน', 'รหัส', 'ครั้ง'], r.errors.map((e) => [KIND_TH[e.kind] || e.kind, e.code, e.count]));
 
   table('2) ใช้กฎแทน AI (แยกตามเหตุผล)', ['เหตุผล', 'ครั้ง'], r.rulesReasons.map((x) => [REASON_TH[x.reason] || x.reason, x.count]));

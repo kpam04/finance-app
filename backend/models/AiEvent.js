@@ -52,7 +52,7 @@ const schema = new mongoose.Schema({
   rulesEditedNote: { type: Number, default: 0 },
   // ---- เพิ่มรอบ ai-stats (services/aiStats.js) ----
   clientRef: { type: String, default: '' }, // รหัสสุ่มจากหน้าเว็บต่อคำขอ (ใช้จับคู่กรณีหน้าเว็บรอเกินเวลาแล้วใช้กฎแทน)
-  timeoutRef: { type: String, default: '' }, // เฉพาะ rules-text ที่เกิดเพราะรอ AI เกินเวลา: clientRef ของคำขอ AI นั้น
+  timeoutRef: { type: String, default: '' }, // เฉพาะ rules-text ที่เกิดเพราะรอ AI เกินเวลาหรือผู้ใช้ยกเลิกการรอ: clientRef ของคำขอ AI นั้น
   fallbackReason: { type: String, default: '' }, // เฉพาะ rules-text: consent_off | quota | rate | busy | timeout | cancel | empty | policy | unavailable | error
   confirmMsTotal: { type: Number, default: 0 }, // เวลารวมที่ผู้ใช้อยู่ในการ์ดยืนยันก่อนกดยืนยัน (มิลลิวินาที)
   quickConfirms: { type: Number, default: 0 },
