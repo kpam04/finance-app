@@ -143,6 +143,12 @@ const css = `
 .im-mc .r1 .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .im-mc .r2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; font-size: 12.5px; color: var(--muted, #8A8177); }
 .im-mc .r3 { margin-top: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.im-tabs-left { margin: 0 auto 20px; max-width: 540px; text-align: left; border: 1px solid var(--border, #E9E1D6); border-radius: 12px; padding: 12px 16px; background: #FBF8F2; }
+.im-tabs-left .row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #EFE8DE; font-size: 13.5px; }
+.im-tabs-left .n { flex: 1; min-width: 0; }
+.im-tabs-left .n span { color: var(--muted, #8A8177); font-size: 12.5px; }
+.im .btn-line.risk { border-color: #EEDFB8; background: #FBF5E6; color: #866A2C; }
+.im-tag.ok { background: #EEF2EA; color: #5E7259; }
 .im-err { color: #A65A4F; font-size: 13px; margin-top: 10px; }
 .im-howto { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--border, #E9E1D6); border-radius: 10px; background: #fff; font-size: 13px; line-height: 1.7; color: var(--text, #3F3A34); }
 .im-howto ol { margin: 0; padding-left: 20px; }
@@ -207,12 +213,16 @@ function downloadSample() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-async function readWorkbook(file) {
+// อ่านไฟล์ Excel (จากไฟล์ที่อัปโหลด หรือไฟล์ที่ดึงจาก Google Sheets) คืนเฉพาะแท็บที่ไม่ได้ซ่อน
+async function readWorkbook(buf) {
   const XLSX = await import('xlsx');
-  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const wb = XLSX.read(buf, { type: 'array' });
+  const meta = (wb.Workbook && wb.Workbook.Sheets) || [];
+  const sheets = wb.SheetNames.filter((n, i) => !(meta[i] && meta[i].Hidden));
   const gridOf = (name) => P.trimGrid(XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' }));
-  return { sheets: wb.SheetNames, gridOf };
+  return { sheets: sheets.length ? sheets : wb.SheetNames, gridOf };
 }
+const fromBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 // ---------- ขั้นที่ 1 ----------
 function StepPick({ onGrid, recent, onUndoRecent }) {
@@ -233,7 +243,7 @@ function StepPick({ onGrid, recent, onUndoRecent }) {
     setBusy(true);
     try {
       if (ext === 'xlsx' || ext === 'xls') {
-        const wb = await readWorkbook(file);
+        const wb = await readWorkbook(await file.arrayBuffer());
         onGrid({ source: 'file', name: file.name, sheets: wb.sheets, gridOf: wb.gridOf });
       } else if (['csv', 'tsv', 'txt'].includes(ext)) {
         const text = P.decodeText(new Uint8Array(await file.arrayBuffer()));
@@ -253,7 +263,10 @@ function StepPick({ onGrid, recent, onUndoRecent }) {
     setBusy(true);
     try {
       const r = await api.importSheet(link.trim());
-      onGrid({ source: 'sheet', name: 'Google Sheets', grid: P.parseDelimited(r.data.text) });
+      if (r.data.xlsx) {
+        const wb = await readWorkbook(fromBase64(r.data.xlsx));
+        onGrid({ source: 'sheet', name: 'Google Sheets', sheets: wb.sheets, gridOf: wb.gridOf, linkGrid: r.data.text ? P.parseDelimited(r.data.text) : null });
+      } else onGrid({ source: 'sheet', name: 'Google Sheets', grid: P.parseDelimited(r.data.text) });
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -306,7 +319,7 @@ function StepPick({ onGrid, recent, onUndoRecent }) {
           <div className="im-hint">
             <IconLock size={13} />
             <span>
-              ชีตต้องแชร์แบบ “ทุกคนที่มีลิงก์ดูได้” ระหว่างนั้นใครที่ได้ลิงก์ก็เปิดดูได้ แนะนำให้ปิดแชร์หลังนำเข้า · ระบบใช้แท็บที่เปิดอยู่ตอนคัดลอกลิงก์ ·
+              ชีตต้องแชร์แบบ “ทุกคนที่มีลิงก์ดูได้” ระหว่างนั้นใครที่ได้ลิงก์ก็เปิดดูได้ แนะนำให้ปิดแชร์หลังนำเข้า · เลือกแท็บได้ในขั้นถัดไป ·
               ไม่อยากเปิดแชร์ ใช้แท็บ <button type="button" className="im-link u" onClick={() => setTab('paste')}>วางข้อมูล</button>{' '}
               · <button type="button" className="im-link" onClick={() => setHowto((v) => !v)}>วิธีตั้งแชร์</button>
             </span>
@@ -316,7 +329,7 @@ function StepPick({ onGrid, recent, onUndoRecent }) {
               <ol>
                 <li>เปิดชีตใน Google Sheets แล้วกดปุ่ม “แชร์” มุมขวาบน</li>
                 <li>ตรง “การเข้าถึงทั่วไป” เลือก “ทุกคนที่มีลิงก์” สิทธิ์ “ผู้มีสิทธิ์อ่าน”</li>
-                <li>เปิดแท็บที่ต้องการนำเข้า กด “คัดลอกลิงก์” แล้ววางในช่องด้านบน</li>
+                <li>กด “คัดลอกลิงก์” แล้ววางในช่องด้านบน (เลือกแท็บที่จะนำเข้าได้ในขั้นถัดไป)</li>
               </ol>
             </div>
           )}
@@ -413,7 +426,9 @@ function MapRows({ grid, headerIdx, roles, guessed, setRole, dateOrder, setDateO
 }
 
 // ---------- ขั้นที่ 2: ตารางสรุปรายเดือน ----------
-function MapMonthly({ detect, built, catName, year, setYear, day, setDay }) {
+function MapMonthly({ detect, built, catName, year, setYear, day, setDay, conflicts }) {
+  const keyOf = (m) => `${m.year || year}-${String(m.month).padStart(2, '0')}`;
+  const hot = (m) => !!conflicts[keyOf(m)];
   const needYear = detect.months.some((m) => !m.year);
   const nowY = new Date().getFullYear();
   const years = [nowY - 3, nowY - 2, nowY - 1, nowY];
@@ -422,14 +437,15 @@ function MapMonthly({ detect, built, catName, year, setYear, day, setDay }) {
       <div className="im-scroll">
         <table>
           <thead>
-            <tr><th>รายการ</th>{detect.months.map((m) => <th key={m.col} style={{ textAlign: 'right' }}>{TH_MONTH[m.month]}</th>)}<th>ประเภท</th><th>หมวดที่เดาได้</th></tr>
+            <tr><th>รายการ</th>{detect.months.map((m) => <th key={m.col} style={{ textAlign: 'right', background: hot(m) ? '#FBF5E6' : undefined }}>{detect.months.length > 4 ? TH_MON[m.month] : TH_MONTH[m.month]}</th>)}<th>ประเภท</th><th>หมวดที่เดาได้</th></tr>
           </thead>
           <tbody>
             {built.rows.map((r) => {
               if (r.kind === 'section') return <tr key={r.line} className="sec"><td colSpan={detect.months.length + 3}>{r.label}</td></tr>;
               const nums = detect.months.map((m, k) => {
                 const v = r.vals[k];
-                return <td key={m.col} className={r.kind === 'item' ? `amt ${r.type === 'income' ? 'i' : 'e'}` : 'amt'} style={r.kind === 'item' ? undefined : { color: '#B7AEA3', fontWeight: 400 }}>{v && !v.error ? fmt(v.value) : ''}</td>;
+                const bg = hot(m) ? { background: '#FFFCF3' } : {};
+                return <td key={m.col} className={r.kind === 'item' ? `amt ${r.type === 'income' ? 'i' : 'e'}` : 'amt'} style={r.kind === 'item' ? bg : { ...bg, color: '#B7AEA3', fontWeight: 400 }}>{v && !v.error ? fmt(v.value) : ''}</td>;
               });
               if (r.kind !== 'item') {
                 const why = r.kind === 'total' ? 'แถวสรุป ใช้ตรวจยอด' : r.kind === 'net' ? 'แถวคงเหลือ' : 'ไม่มีตัวเลข';
@@ -492,13 +508,34 @@ function CatSelect({ it, cats, onChange }) {
   );
 }
 
+const monthNote = (c) => (c && c.kind === 'rows' ? `เดือนนี้มีรายการอยู่แล้ว ${c.count} รายการ` : 'เดือนนี้มียอดรวมทั้งเดือนที่นำเข้าไว้แล้ว');
+const monthLabel = (k) => `${TH_MON[Number(k.slice(5, 7))]} ${Number(k.slice(0, 4)) + 543}`;
+
+// เตือนเดือนที่อาจนับซ้ำ (แท็บรายวัน vs แท็บสรุปรายเดือน)
+function MonthWarn({ conflicts, mode }) {
+  const keys = Object.keys(conflicts).sort();
+  if (!keys.length) return null;
+  const list = keys.map(monthLabel).join(', ');
+  return (
+    <div className="im-note y" style={{ marginBottom: 14 }} data-im-monthwarn>
+      <IconWarn size={14} />
+      <span>
+        {mode === 'monthly'
+          ? <><b>{list} มีรายการอยู่แล้ว</b> (อาจนำเข้าจากแท็บรายวันไปแล้ว) ถ้านำเข้ายอดรวมของเดือนนี้อีกอาจนับซ้ำ </>
+          : <><b>{list} มียอดรวมทั้งเดือนที่นำเข้าไว้แล้ว</b> (จากตารางสรุปรายเดือน) ถ้านำเข้ารายการรายวันของเดือนนี้อีกอาจนับซ้ำ </>}
+        ระบบจะไม่ติ๊กเดือนนี้ไว้ให้ในขั้นถัดไป
+      </span>
+    </div>
+  );
+}
+
 function Note({ it }) {
   if (it.status === 'error') return <span className="im-tag err"><IconWarn size={12} /> {it.errors[0]}</span>;
   if (it.status === 'dup') {
     return (
       <div>
         <span className="im-tag dup"><IconCopy size={12} /> อาจซ้ำ</span>
-        <div className="im-sub">{it.dupOf ? `มีแล้ว: ${shortDate(it.dupOf.date)} · ${fmt(it.dupOf.amount)}${it.dupOf.category_name ? ` · ${it.dupOf.category_name}` : ''}` : 'ซ้ำกับแถวอื่นในไฟล์'}</div>
+        <div className="im-sub">{it.dupOf ? `มีแล้ว: ${shortDate(it.dupOf.date)} · ${fmt(it.dupOf.amount)}${it.dupOf.category_name ? ` · ${it.dupOf.category_name}` : ''}` : it.dupInFile ? 'ซ้ำกับแถวอื่นในไฟล์' : monthNote(it.dupMonth)}</div>
       </div>
     );
   }
@@ -633,6 +670,10 @@ export default function ImportTransactions() {
   const [pageErr, setPageErr] = useState('');
   const [src, setSrc] = useState(null); // { source, name, sheets?, gridOf? }
   const [sheet, setSheet] = useState('');
+  const [sheetInfo, setSheetInfo] = useState([]); // [{ name, summary }] ของไฟล์ที่มีหลายแท็บ
+  const [sheetWhy, setSheetWhy] = useState(''); // ที่มาของแท็บที่เลือกไว้ก่อน: link | name | first | user
+  const [monthStats, setMonthStats] = useState({});
+  const [imported, setImported] = useState({}); // แท็บที่นำเข้าแล้วในรอบนี้ { name: { count, mode, months } }
   const [grid, setGrid] = useState([]);
   const [mode, setMode] = useState('rows');
   const [detect, setDetect] = useState(null);
@@ -676,17 +717,40 @@ export default function ImportTransactions() {
 
   const onGrid = (s) => {
     setSrc(s);
+    setImported({});
     let g = s.grid;
-    if (s.sheets) { setSheet(s.sheets[0]); g = s.gridOf(s.sheets[0]); }
+    if (s.sheets) {
+      const all = s.sheets.map((name) => { const grid = s.gridOf(name); return { name, grid, summary: P.sheetSummary(grid) }; });
+      setSheetInfo(all.map(({ name, summary }) => ({ name, summary })));
+      const pick = P.pickDefaultSheet(all, { linkGrid: s.linkGrid });
+      setSheet(pick.name); setSheetWhy(pick.reason);
+      g = all.find((x) => x.name === pick.name).grid;
+    } else setSheetInfo([]);
     if (!g || !g.length) { setPageErr('ไม่พบข้อมูลในไฟล์นี้'); return; }
     setPageErr('');
     analyze(g);
     setStep(1);
   };
-  const changeSheet = (name) => { setSheet(name); analyze(src.gridOf(name)); };
+  const changeSheet = (name) => { setSheet(name); setSheetWhy('user'); analyze(src.gridOf(name)); };
 
   const monthlyBuilt = useMemo(() => (mode === 'monthly' && detect ? P.buildMonthlyItems(grid, { detect, year, day, defaultType, categories: cats, history }) : null), [mode, detect, grid, year, day, defaultType, cats, history]);
   const mapProblem = mode === 'rows' ? P.mappingProblem(roles) : '';
+  // เดือนของรายการที่จะได้ (ใช้ตรวจนับซ้ำระหว่างแท็บรายวันกับแท็บสรุปรายเดือน)
+  const previewMonths = useMemo(() => {
+    if (step !== 1) return [];
+    if (mode === 'monthly') return monthlyBuilt ? P.monthKeysOf(monthlyBuilt.items) : [];
+    if (mapProblem) return [];
+    return P.monthKeysOf(P.buildRowItems(grid, { headerIdx, roles, dateOrder, defaultType }).items);
+  }, [step, mode, monthlyBuilt, mapProblem, grid, headerIdx, roles, dateOrder, defaultType]);
+  const monthsKey = previewMonths.slice(0, 60).join(',');
+  useEffect(() => {
+    if (!monthsKey) { setMonthStats({}); return undefined; }
+    let alive = true;
+    api.importContext({ months: monthsKey }).then((r) => { if (alive) setMonthStats(r.data.months || {}); }).catch(() => {});
+    return () => { alive = false; };
+  }, [monthsKey]);
+  const conflicts = useMemo(() => P.conflictMonths(mode, previewMonths, monthStats), [mode, previewMonths, monthStats]);
+  const conflictCount = mode === 'monthly' && monthlyBuilt ? monthlyBuilt.items.filter((i) => conflicts[i.date.slice(0, 7)]).length : 0;
   const setRole = (i, role) => setRoles((rs) => rs.map((r, k) => (k === i ? role : r !== 'skip' && r === role ? 'skip' : r)));
 
   // ขั้นที่ 2 → 3: สร้างรายการ แล้วตรวจซ้ำกับรายการเดิมในช่วงวันที่เดียวกัน
@@ -707,7 +771,7 @@ export default function ImportTransactions() {
     }
     setBusy(false);
     setExisting(ex);
-    const marked = P.markDuplicates(built, ex).map((it) => {
+    const marked = P.markMonthConflicts(P.markDuplicates(built, ex), conflicts).map((it) => {
       const status = P.statusOf(it);
       return { ...it, status, checked: status === 'ok', cat0: it.category_id, catEdited: false };
     });
@@ -724,7 +788,7 @@ export default function ImportTransactions() {
       }
       // วันที่/ยอด/ประเภทเปลี่ยน: ตรวจซ้ำใหม่ทั้งชุด (คงการติ๊กเดิมไว้)
       const keep = new Map(next.map((it) => [it.id, it.checked]));
-      return P.markDuplicates(next, existing).map((it) => {
+      return P.markMonthConflicts(P.markDuplicates(next, existing), conflicts).map((it) => {
         const status = P.statusOf(it);
         const was = list.find((x) => x.id === it.id);
         let checked = keep.get(it.id);
@@ -765,6 +829,7 @@ export default function ImportTransactions() {
         auto: chosen.filter((i) => i.catSource !== 'fallback').length,
       });
       setUndone(null);
+      if (sheet && src.sheets) setImported((m) => ({ ...m, [sheet]: { count: r.data.count, mode, months: P.monthKeysOf(chosen) } }));
       setStep(3);
     } catch (e) {
       setStepErr(e.message);
@@ -787,7 +852,15 @@ export default function ImportTransactions() {
     }
   };
 
-  const restart = () => { setStep(0); setSrc(null); setItems([]); setResult(null); setUndone(null); setPageErr(''); setStepErr(''); };
+  // นำเข้าแท็บอื่นจากไฟล์เดิม (ไม่ต้องเลือกไฟล์/วางลิงก์ใหม่)
+  const openSheet = (name) => { setSheet(name); setSheetWhy('user'); analyze(src.gridOf(name)); setResult(null); setUndone(null); setItems([]); setStep(1); };
+  // แท็บนี้อาจนับซ้ำกับแท็บที่นำเข้าไปแล้วในรอบนี้ไหม (รายวัน vs สรุปรายเดือน เดือนเดียวกัน)
+  const sheetRisk = (info) => {
+    const want = info.summary.kind === 'monthly' ? 'rows' : info.summary.kind === 'rows' ? 'monthly' : null;
+    if (!want) return false;
+    return Object.values(imported).some((x) => x.mode === want && x.months.some((k) => info.summary.months.includes(k)));
+  };
+  const restart = () => { setStep(0); setSrc(null); setItems([]); setResult(null); setUndone(null); setPageErr(''); setStepErr(''); setSheetInfo([]); setImported({}); };
 
   return (
     <div className="im">
@@ -805,13 +878,18 @@ export default function ImportTransactions() {
           <div className="im-file">
             <IconSheet size={18} style={{ color: '#74896F' }} />
             <b>{src.name}</b>
-            {src.sheets && src.sheets.length > 1 && (
+            {sheetInfo.length > 1 && (
               <>
-                <span style={{ color: '#8A8177' }}>· ชีต</span>
-                <select className="im-sel" value={sheet} onChange={(e) => changeSheet(e.target.value)} data-im-sheet>{src.sheets.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+                <span style={{ color: '#8A8177' }}>· {src.source === 'sheet' ? 'แท็บ' : 'ชีต'}</span>
+                <select className="im-sel g" value={sheet} onChange={(e) => changeSheet(e.target.value)} aria-label="เลือกแท็บ" data-im-sheet>
+                  {sheetInfo.map((x) => <option key={x.name} value={x.name} disabled={x.summary.kind === 'empty'}>{`${x.name} · ${x.summary.label}${imported[x.name] ? ' · นำเข้าแล้ว' : ''}`}</option>)}
+                </select>
               </>
             )}
-            <span className="sp">{mode === 'monthly' ? `ตารางสรุปรายเดือน ${detect.months.length} เดือน` : `พบ ${Math.max(0, grid.length - headerIdx - 1)} แถว${headerIdx >= 0 ? ` · หัวตารางอยู่แถวที่ ${headerIdx + 1}` : ' · ไม่พบแถวหัวตาราง'}`}</span>
+            <span className="sp">
+              {sheetInfo.length > 1 && sheetWhy === 'link' ? 'เลือกไว้ตามลิงก์ · ' : sheetInfo.length > 1 && sheetWhy === 'name' ? 'เลือกตามเดือน/ปีปัจจุบัน · ' : ''}
+              {mode === 'monthly' ? `ตารางสรุปรายเดือน ${detect.months.length} เดือน` : `พบ ${Math.max(0, grid.length - headerIdx - 1)} แถว${headerIdx >= 0 ? ` · หัวตารางอยู่แถวที่ ${headerIdx + 1}` : ' · ไม่พบแถวหัวตาราง'}`}
+            </span>
             <button type="button" className="im-link" onClick={restart}>เปลี่ยนไฟล์</button>
           </div>
           {detect && (
@@ -825,13 +903,14 @@ export default function ImportTransactions() {
               </button>
             </div>
           )}
+          <MonthWarn conflicts={conflicts} mode={mode} />
           {mode === 'monthly'
-            ? <MapMonthly detect={detect} built={monthlyBuilt} catName={catName} year={year} setYear={setYear} day={day} setDay={setDay} />
+            ? <MapMonthly detect={detect} built={monthlyBuilt} catName={catName} year={year} setYear={setYear} day={day} setDay={setDay} conflicts={conflicts} />
             : <MapRows grid={grid} headerIdx={headerIdx} roles={roles} guessed={guessed} setRole={setRole} dateOrder={dateOrder} setDateOrder={setDateOrder} defaultType={defaultType} setDefaultType={setDefaultType} />}
           {(mapProblem || stepErr) && <div className="im-note r" style={{ marginTop: 14 }} data-im-err><IconWarn size={14} /><span>{mapProblem || stepErr}</span></div>}
           <div className="im-actions">
             {mode === 'monthly' && monthlyBuilt && (
-              <span style={{ color: '#8A8177' }}>จะได้ <b style={{ color: '#3F3A34' }}>{monthlyBuilt.items.length} รายการ</b> · รายรับ {monthlyBuilt.items.filter((i) => i.type === 'income').length} · รายจ่าย {monthlyBuilt.items.filter((i) => i.type === 'expense').length}</span>
+              <span style={{ color: '#8A8177' }}>จะได้ <b style={{ color: '#3F3A34' }}>{monthlyBuilt.items.length} รายการ</b> · รายรับ {monthlyBuilt.items.filter((i) => i.type === 'income').length} · รายจ่าย {monthlyBuilt.items.filter((i) => i.type === 'expense').length}{conflictCount > 0 && ` · ไม่ติ๊กไว้ ${conflictCount} รายการ`}</span>
             )}
             <div className="r">
               <button type="button" className="btn btn-line" onClick={restart}>ย้อนกลับ</button>
@@ -870,22 +949,40 @@ export default function ImportTransactions() {
             <>
               <h2>นำเข้า {result.count} รายการแล้ว</h2>
               <div style={{ color: '#8A8177' }}>
+                {sheetInfo.length > 1 && `แท็บ “${sheet}” · `}
                 {result.first === result.last ? shortDate(result.first) : `${shortDate(result.first)} – ${shortDate(result.last)}`}
                 {result.dupSkipped > 0 && ` · ข้ามรายการอาจซ้ำ ${result.dupSkipped} รายการ`}
                 {result.errSkipped > 0 && ` · ข้ามรายการที่มีปัญหา ${result.errSkipped} รายการ`}
                 {result.otherSkipped > 0 && ` · ไม่ได้เลือก ${result.otherSkipped} รายการ`}
               </div>
-              <div className="im-nums">
+              <div className="im-nums" style={sheetInfo.length > 1 ? { margin: '18px 0' } : undefined}>
                 <div><div style={{ color: '#8A8177', fontSize: 13 }}>รายจ่าย</div><div className="v amt e">{fmt(result.expense_total)}</div></div>
                 <div><div style={{ color: '#8A8177', fontSize: 13 }}>รายรับ</div><div className="v amt i">{fmt(result.income_total)}</div></div>
                 <div><div style={{ color: '#8A8177', fontSize: 13 }}>จัดหมวดอัตโนมัติ</div><div className="v">{result.auto} / {result.count}</div></div>
               </div>
+              {sheetInfo.length > 1 && (
+                <div className="im-tabs-left" data-im-tabs-left>
+                  <div style={{ fontWeight: 600, marginBottom: 6 }}>แท็บอื่นในไฟล์เดียวกัน</div>
+                  {sheetInfo.filter((x) => x.summary.kind !== 'empty').map((x) => {
+                    const done = imported[x.name];
+                    const risk = !done && sheetRisk(x);
+                    return (
+                      <div key={x.name} className="row">
+                        <span className="n">{x.name} <span>· {done ? `นำเข้าแล้ว ${done.count} รายการ` : `${x.summary.label}${risk ? ' · มีเดือนที่อาจนับซ้ำ' : ''}`}</span></span>
+                        {done
+                          ? <span className="im-tag ok"><IconCheck size={12} /> นำเข้าแล้ว</span>
+                          : <button type="button" className={`btn btn-sm btn-line${risk ? ' risk' : ''}`} onClick={() => openSheet(x.name)} data-im-opensheet={x.name}>นำเข้าแท็บนี้</button>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-line" onClick={restart}>นำเข้าไฟล์อื่น</button>
                 <button type="button" className="btn" onClick={() => navigate('/transactions')}>ดูรายการที่นำเข้า</button>
               </div>
               <div className="im-undo">
-                <span>นำเข้าผิดไฟล์?</span>
+                <span>{sheetInfo.length > 1 ? 'นำเข้าผิดแท็บ?' : 'นำเข้าผิดไฟล์?'}</span>
                 <button type="button" className="im-link red" disabled={busy} onClick={() => undo(result.batch_id)} data-im-undo><IconUndo size={14} /> ยกเลิกการนำเข้าครั้งนี้</button>
                 <span>ทำได้ภายใน 24 ชั่วโมง</span>
               </div>

@@ -10,7 +10,7 @@ const ImportBatch = require('../models/ImportBatch');
 const auth = require('../middleware/auth');
 const checkBudgetAlert = require('../services/budgetAlert');
 const { parseAmount, cleanNote } = require('../utils/inputRules');
-const { fetchSheetCsv, SheetError } = require('../services/sheetFetch');
+const { fetchSheet, SheetError } = require('../services/sheetFetch');
 const { bangkokToday } = require('../services/plan/dateUtil');
 
 const MAX_ITEMS = 500;
@@ -38,10 +38,34 @@ async function recentBatch(userId) {
   return b ? batchDto(b) : null;
 }
 
-// ข้อมูลประกอบ: รายการเดิมในช่วงวันที่ของไฟล์ (ตรวจซ้ำ) + รายละเอียดที่เคยบันทึกพร้อมหมวด + การนำเข้าล่าสุด
+// จำนวนรายการเดิมต่อเดือน แยกรายการปกติ / ยอดรวมทั้งเดือนที่นำเข้า (ใช้เตือนนับซ้ำระหว่างแท็บรายวันกับแท็บสรุปรายเดือน)
+async function monthStats(userId, keys) {
+  if (!keys.length) return {};
+  const sorted = [...keys].sort();
+  const [y1, m1] = sorted[0].split('-').map(Number);
+  const [y2, m2] = sorted[sorted.length - 1].split('-').map(Number);
+  const rows = await Transaction.find({ user: userId, type: { $in: Transaction.CASH_TYPES }, date: { $gte: new Date(Date.UTC(y1, m1 - 1, 1)), $lt: new Date(Date.UTC(y2, m2, 1)) } })
+    .select('date month_total').limit(50000).lean();
+  const want = new Set(keys);
+  const out = {};
+  for (const t of rows) {
+    const k = t.date.toISOString().slice(0, 7);
+    if (!want.has(k)) continue;
+    const o = out[k] || (out[k] = { count: 0, month_total: 0 });
+    if (t.month_total) o.month_total += 1; else o.count += 1;
+  }
+  return out;
+}
+
+// ข้อมูลประกอบ: รายการเดิมในช่วงวันที่ของไฟล์ (ตรวจซ้ำ) + รายละเอียดที่เคยบันทึกพร้อมหมวด + การนำเข้าล่าสุด + จำนวนรายการต่อเดือน (months=2026-04,2026-05)
 router.get('/context', async (req, res) => {
   try {
-    const out = { existing: [], history: [], recent: await recentBatch(req.userId) };
+    const out = { existing: [], history: [], recent: await recentBatch(req.userId), months: {} };
+    if (typeof req.query.months === 'string' && req.query.months) {
+      const keys = [...new Set(req.query.months.split(','))];
+      if (keys.length > 60 || !keys.every((k) => /^\d{4}-(0[1-9]|1[0-2])$/.test(k))) return fail(res, 'รูปแบบเดือนไม่ถูกต้อง');
+      out.months = await monthStats(req.userId, keys);
+    }
     const start = req.query.start ? isoDate(req.query.start) : null;
     const end = req.query.end ? isoDate(req.query.end) : null;
     if ((req.query.start && !start) || (req.query.end && !end)) return fail(res, 'รูปแบบวันที่ไม่ถูกต้อง');
@@ -78,8 +102,8 @@ const sheetLimit = rateLimit({
 });
 router.post('/sheet', sheetLimit, async (req, res) => {
   try {
-    const { text } = await fetchSheetCsv(req.body && req.body.url);
-    res.json({ success: true, data: { text } });
+    const data = await fetchSheet(req.body && req.body.url);
+    res.json({ success: true, data });
   } catch (e) {
     if (e instanceof SheetError) return res.status(e.status).json({ success: false, code: e.code, message: e.message });
     console.error(e); fail(res, 'เกิดข้อผิดพลาดของระบบ', 500);

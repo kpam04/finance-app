@@ -495,7 +495,8 @@ export function buildMonthlyItems(grid, opts) {
     months.forEach((m, k) => {
       const t = b.total.vals[k];
       if (!t || t.error) return;
-      const sum = b.rows.reduce((s, r) => s + (r.vals[k] && !r.vals[k].error ? r.vals[k].value : 0), 0);
+      // นับเฉพาะแถวประเภทเดียวกับแถวรวม (กลุ่มที่ไม่มีแถว "รวมรายรับ" คั่น อาจมีรายรับปนอยู่ด้านบน)
+      const sum = b.rows.filter((r) => !b.type || r.type === b.type).reduce((s, r) => s + (r.vals[k] && !r.vals[k].error ? r.vals[k].value : 0), 0);
       checks.push({ label: b.total.label, month: m.month, expected: t.value, got: Math.round(sum * 100) / 100, ok: Math.abs(sum - t.value) < 0.01 });
     });
   }
@@ -528,8 +529,83 @@ export function markDuplicates(items, existing) {
 // สถานะของรายการ: error = ต้องแก้ก่อน / dup = อาจซ้ำ / ok
 export function statusOf(it) {
   if (it.errors && it.errors.length) return 'error';
-  if (it.dupOf || it.dupInFile) return 'dup';
+  if (it.dupOf || it.dupInFile || it.dupMonth) return 'dup';
   return 'ok';
+}
+
+// เดือนที่อาจนับซ้ำระหว่างแท็บรายวันกับแท็บสรุปรายเดือน
+// stats จาก API: { 'YYYY-MM': { count (รายการปกติ), month_total (ยอดรวมทั้งเดือนที่นำเข้า) } }
+// monthly = นำเข้ายอดรวมทั้งเดือน แต่เดือนนั้นมีรายการปกติอยู่แล้ว / rows = นำเข้ารายการรายวัน แต่เดือนนั้นมียอดรวมทั้งเดือนอยู่แล้ว
+export function conflictMonths(mode, keys, stats) {
+  const out = {};
+  for (const k of keys) {
+    const st = stats && stats[k];
+    if (!st) continue;
+    if (mode === 'monthly' && st.count > 0) out[k] = { count: st.count, kind: 'rows' };
+    if (mode === 'rows' && st.month_total > 0) out[k] = { count: st.month_total, kind: 'monthly' };
+  }
+  return out;
+}
+export const monthKeysOf = (items) => [...new Set(items.map((i) => i.date && i.date.slice(0, 7)).filter(Boolean))].sort();
+export function markMonthConflicts(items, conflicts) {
+  return items.map((it) => ({ ...it, dupMonth: (it.date && conflicts[it.date.slice(0, 7)]) || null }));
+}
+
+// ---------- หลายแท็บ / หลายชีต ----------
+
+// สรุปแท็บ 1 แท็บ: kind = empty | monthly | rows | other, label สำหรับช่องเลือก, months = เดือนที่มีข้อมูล
+export function sheetSummary(grid, now = new Date()) {
+  const g = grid || [];
+  if (!g.length || g.every((r) => r.every((v) => str(v) === ''))) return { kind: 'empty', label: 'ว่าง', months: [] };
+  const d = detectMonthly(g);
+  if (d) {
+    const months = d.months.map((m) => `${m.year || defaultYearFor(m.month, now)}-${pad(m.month)}`);
+    return { kind: 'monthly', label: `สรุปรายเดือน ${d.months.length} เดือน`, months: [...new Set(months)].sort() };
+  }
+  const h = findHeaderRow(g);
+  const roles = guessColumns(g, h);
+  if (mappingProblem(roles)) return { kind: 'other', label: `${Math.max(0, g.length - h - 1)} แถว`, months: [] };
+  const dc = roles.indexOf('date');
+  const order = guessDateOrder(g.slice(h + 1).map((r) => r[dc]));
+  const { items } = buildRowItems(g, { headerIdx: h, roles, dateOrder: order });
+  return { kind: 'rows', label: `รายการรายวัน ${items.length} แถว`, months: monthKeysOf(items) };
+}
+
+// ความคล้ายของ 2 ตาราง (ดูเฉพาะข้อความที่ไม่ใช่ตัวเลข 15 แถวแรก) ใช้หาแท็บที่ตรงกับเลขแท็บในลิงก์
+function textCells(grid) {
+  const set = new Set();
+  for (const r of (grid || []).slice(0, 15)) for (const v of r) { const t = str(v); if (t && !/^[\d\s.,\-/:()฿+]+$/.test(t)) set.add(t.toLowerCase()); }
+  return set;
+}
+export function gridSimilarity(a, b) {
+  const A = textCells(a);
+  const B = textCells(b);
+  if (!A.size || !B.size) return 0;
+  let both = 0;
+  for (const t of A) if (B.has(t)) both += 1;
+  return both / (A.size + B.size - both);
+}
+
+// แท็บเริ่มต้น: ตรงกับแท็บในลิงก์ → ชื่อมีเดือน/ปีปัจจุบัน → แท็บแรกที่ไม่ว่าง
+// sheets: [{ name, summary, grid }] คืน { name, reason: 'link' | 'name' | 'first' }
+export function pickDefaultSheet(sheets, { linkGrid = null, now = new Date() } = {}) {
+  const usable = sheets.filter((s) => s.summary.kind !== 'empty');
+  if (!usable.length) return { name: sheets[0] ? sheets[0].name : '', reason: 'first' };
+  if (linkGrid) {
+    let best = null;
+    let bestScore = 0.5;
+    for (const s of usable) { const sc = gridSimilarity(linkGrid, s.grid); if (sc > bestScore) { best = s; bestScore = sc; } }
+    if (best) return { name: best.name, reason: 'link' };
+  }
+  const ce = String(now.getFullYear());
+  const be = String(now.getFullYear() + 543);
+  const mi = now.getMonth();
+  const nm = (s) => s.name.toLowerCase().replace(/[\s.]/g, '');
+  const hasMonth = (s) => MONTH_WORDS[mi].some((w) => w.length >= 3 && nm(s).includes(w));
+  const hasYear = (s) => nm(s).includes(ce) || nm(s).includes(be);
+  const hit = usable.find((s) => hasMonth(s) && hasYear(s)) || usable.find(hasMonth) || usable.find(hasYear);
+  if (hit) return { name: hit.name, reason: 'name' };
+  return { name: usable[0].name, reason: 'first' };
 }
 
 // ช่วงวันที่ของรายการ (ใช้ขอรายการเดิมมาตรวจซ้ำ)
