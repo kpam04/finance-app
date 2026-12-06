@@ -199,7 +199,7 @@ export function parseAmountCell(v) {
 export function parseTypeCell(v) {
   const s = norm(v);
   if (!s) return null;
-  if (/^(ออม|saving)$/.test(s)) return 'saving';
+  if (/^(ออม|saving)$/.test(s) || /^ปรับยอด/.test(s)) return 'saving'; // รายการออม/ปรับยอดจากไฟล์ส่งออกของแอปนี้ (ข้าม)
   if (/(รายรับ|^รับ|income|เงินเข้า|ฝาก|deposit|credit|^cr$|โอนเข้า|รับโอน)/.test(s)) return 'income';
   if (/(รายจ่าย|^จ่าย|expense|เงินออก|ถอน|withdraw|debit|^dr$|ชำระ|โอนออก|ซื้อ|payment)/.test(s)) return 'expense';
   return null;

@@ -11,6 +11,7 @@ const { syncFromTransaction } = require('./installments');
 const { statsFor, checkCategorySpike } = require('../services/unusual');
 const { bangkokToday } = require('../services/plan/dateUtil');
 const aiStats = require('../services/aiStats');
+const { balanceBefore, nextMonthStart, thaiToday, round2 } = require('../services/balance');
 
 const UNUSUAL_FLAGS = ['warned', 'corrected'];
 // รายจ่ายของเดือนปัจจุบัน: ตรวจว่ายอดทั้งเดือนของหมวดสูงผิดปกติไหม (แจ้งกระดิ่ง) ไม่รอผล ไม่ให้กระทบการบันทึก
@@ -37,6 +38,8 @@ const toDto = (t, goals) => {
     category_color: t.category && t.category.color,
     category_icon: t.category && t.category.icon,
   };
+  // ปรับยอดคงเหลือ: ไม่มีหมวด แก้ได้ (ทิศทาง/จำนวน/บันทึก) ลบเพื่อยกเลิกได้
+  if (t.type === 'adjust') return { ...base, category_name: 'ปรับยอด', adj_dir: t.adj_dir || 'in' };
   if (!isSavingType(t.type)) {
     // รายจ่ายที่จ่ายจากเงินออมของเป้าที่สำเร็จแล้ว
     if (t.type === 'expense' && t.goal && t.goal_used > 0) {
@@ -99,6 +102,7 @@ function buildFilter(req) {
   }
   if (['income', 'expense'].includes(req.query.type)) q.type = req.query.type;
   else if (req.query.type === 'saving') q.type = { $in: goalSaving.SAVING_TYPES }; // การออม = ออมเข้า + ถอนออก
+  else if (req.query.type === 'adjust') q.type = 'adjust'; // ปรับยอดคงเหลือ
   if (q.type && q.type.$in) {
     if (req.query.goal_id && mongoose.isValidObjectId(req.query.goal_id)) q.goal = req.query.goal_id;
   } else if (req.query.category_id && mongoose.isValidObjectId(req.query.category_id)) {
@@ -115,7 +119,7 @@ const csvCell = (v) => {
   return s;
 };
 const EXPORT_MAX = 10000;
-const TYPE_TH = { income: 'รายรับ', expense: 'รายจ่าย', saving: 'ออม', withdraw: 'ถอน' };
+const TYPE_TH = { income: 'รายรับ', expense: 'รายจ่าย', saving: 'ออม', withdraw: 'ถอน', adjust: 'ปรับยอด' };
 
 // ดูรายการ (กรอง + แบ่งหน้า)
 router.get('/', async (req, res) => {
@@ -167,8 +171,8 @@ router.get('/export', async (req, res) => {
       const note = sav ? [`${t.type === 'withdraw' ? 'ถอนจากเป้า' : 'ออมเข้าเป้า'} ${t.goal_name || ''}`.trim(), t.reason || ''].filter(Boolean).join(' · ') : [t.note || '', fromGoal].filter(Boolean).join(' · ');
       lines.push([
         t.date.toISOString().slice(0, 10),
-        TYPE_TH[t.type] || t.type,
-        sav ? 'การออม' : (t.category && t.category.name) || '',
+        t.type === 'adjust' ? (t.adj_dir === 'out' ? 'ปรับยอด (ลด)' : 'ปรับยอด (เพิ่ม)') : TYPE_TH[t.type] || t.type,
+        sav ? 'การออม' : t.type === 'adjust' ? '' : (t.category && t.category.name) || '',
         Number(t.amount).toFixed(2),
         note,
       ].map(csvCell).join(','));
@@ -190,6 +194,33 @@ router.get('/typical', async (req, res) => {
     const data = {};
     for (const [k, v] of Object.entries(stats)) data[k] = { median: v.median, threshold: v.threshold, n: v.n };
     res.json({ success: true, data });
+  } catch (e) {
+    console.error(e); res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดของระบบ' });
+  }
+});
+
+// ปรับยอดคงเหลือให้ตรงกับเงินจริง: ผู้ใช้บอกเงินที่มีจริง → บันทึกส่วนต่างเป็นรายการ adjust วันนี้
+// ยอดในแอปคิดแบบเดียวกับการ์ดเงินคงเหลือของเดือนปัจจุบันบนแดชบอร์ด (ทุกรายการจนถึงสิ้นเดือนนี้)
+router.post('/adjust', async (req, res) => {
+  try {
+    const raw = req.body && req.body.actual_balance;
+    const actual = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : NaN;
+    if (!Number.isFinite(actual) || Math.abs(actual) > 100000000) return res.status(400).json({ success: false, message: 'เงินที่มีอยู่จริงไม่ถูกต้อง' });
+    const noteCheck = cleanNote(req.body.note);
+    if (noteCheck.error) return res.status(400).json({ success: false, message: noteCheck.error });
+    const current = await balanceBefore(req.userId, nextMonthStart());
+    const diff = round2(round2(actual) - current);
+    if (Math.abs(diff) < 0.01) return res.status(400).json({ success: false, code: 'NO_DIFF', message: 'ยอดตรงกับเงินจริงแล้ว ไม่ต้องปรับ' });
+    if (Math.abs(diff) > 100000000) return res.status(400).json({ success: false, message: 'ส่วนต่างเกิน 100 ล้านบาท' });
+    const t = await Transaction.create({
+      user: req.userId,
+      type: 'adjust',
+      adj_dir: diff > 0 ? 'in' : 'out',
+      amount: Math.abs(diff),
+      note: noteCheck.value || 'ปรับยอดให้ตรงกับเงินจริง',
+      date: new Date(`${thaiToday()}T00:00:00Z`),
+    });
+    res.status(201).json({ success: true, message: 'ปรับยอดคงเหลือแล้ว', data: { transaction_id: t._id, before: current, diff, balance: round2(actual) } });
   } catch (e) {
     console.error(e); res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดของระบบ' });
   }
@@ -283,6 +314,26 @@ router.put('/:id', async (req, res) => {
 
     const b = req.body;
     let changed = false;
+
+    // ปรับยอดคงเหลือ: แก้ได้ทิศทาง (เพิ่ม/ลด) จำนวน และบันทึกช่วยจำ
+    if (t.type === 'adjust') {
+      if ('adj_dir' in b) {
+        if (!['in', 'out'].includes(b.adj_dir)) return res.status(400).json({ success: false, message: 'ทิศทางการปรับยอดไม่ถูกต้อง' });
+        t.adj_dir = b.adj_dir;
+      }
+      if ('amount' in b) {
+        const amt = parseAmount(b.amount);
+        if (amt.error) return res.status(400).json({ success: false, message: amt.error });
+        t.amount = amt.value;
+      }
+      if ('note' in b) {
+        const n = cleanNote(b.note);
+        if (n.error) return res.status(400).json({ success: false, message: n.error });
+        t.note = n.value || 'ปรับยอดให้ตรงกับเงินจริง';
+      }
+      await t.save();
+      return res.json({ success: true, message: 'แก้ไขการปรับยอดแล้ว' });
+    }
 
     // รายการออม/ถอน: แก้ได้แค่จำนวนเงินกับวันที่ (หมวด เป้า เหตุผลแก้ไม่ได้) ยอดในเป้าปรับตาม
     if (isSavingType(t.type)) {

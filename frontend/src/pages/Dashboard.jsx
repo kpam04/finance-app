@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import BalanceAdjustModal from '../components/BalanceAdjustModal.jsx';
 import InsightTiles from '../components/InsightTiles.jsx';
 import MonthYearPicker from '../components/MonthYearPicker.jsx';
 import { catLevel, ratioLabel, LEVEL_COLORS } from '../utils/planFormat.js';
@@ -21,7 +22,7 @@ function closingSeries(trend, closing) {
   const out = new Array(trend.length);
   out[trend.length - 1] = closing;
   for (let i = trend.length - 2; i >= 0; i -= 1) {
-    out[i] = Math.round((out[i + 1] - (trend[i + 1].income - trend[i + 1].expense - (trend[i + 1].saving || 0))) * 100) / 100;
+    out[i] = Math.round((out[i + 1] - (trend[i + 1].income - trend[i + 1].expense - (trend[i + 1].saving || 0) + (trend[i + 1].adjust || 0))) * 100) / 100;
   }
   return out;
 }
@@ -445,6 +446,8 @@ function ExpensePieChart({ data }) {
 
 // แถบ "ใช้ได้อีก" + รายการยอดเหลือแยกหมวด (เลื่อนขยายด้วย grid-template-rows 0fr ↔ 1fr)
 const spendCss = `
+.dash-adj { display: inline-flex; align-self: flex-end; width: auto !important; align-items: center; gap: 4px; margin-top: 2px; padding: 3px 10px; border: 1px solid #DCE5D7; border-radius: 999px; background: #F3F6F1; color: #74896F; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.dash-adj:hover { background: #EAF0E6; }
   .sp-strip { margin: -4px 0 16px; padding: 14px 18px; border-radius: var(--radius, 14px); font-size: 14px; background: var(--card, #FFFDFA); color: #4F6B47; border: 1px solid var(--border, #E9E1D6); border-left: 4px solid var(--primary, #9AAB91); box-shadow: var(--shadow, 0 2px 8px rgba(100,82,60,0.05)); transition: border-color 0.2s, box-shadow 0.2s; }
   .sp-strip:hover { border-color: #DCD3C5; border-left-color: var(--primary-dark, #74896F); box-shadow: 0 4px 14px rgba(100,82,60,0.09); }
   .sp-title { margin-right: 8px; font-weight: 700; color: #40563C; }
@@ -559,6 +562,10 @@ export default function Dashboard() {
   const [spendable, setSpendable] = useState(null); // "ใช้ได้อีก" ตามงบ (เฉพาะเดือนปัจจุบัน) โหลดแยก ไม่กระทบแดชบอร์ดถ้าล้มเหลว
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0); // เพิ่มเมื่อปรับยอดคงเหลือ → โหลดสรุปใหม่
+  const [adjustOpen, setAdjustOpen] = useState(false); // หน้าต่างปรับยอดคงเหลือ
+  const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const load = async () => {
@@ -582,7 +589,7 @@ export default function Dashboard() {
       }
     };
     load();
-  }, [month, year]);
+  }, [month, year, reloadKey]);
 
   const curMonth = now.getMonth() + 1;
   const curYear = now.getFullYear();
@@ -611,6 +618,17 @@ export default function Dashboard() {
       .catch(() => { if (live) setNextBill(null); });
     return () => { live = false; };
   }, [month, year, curMonth, curYear]);
+
+  // มาจากลิงก์ "ปรับยอด" ในหน้าอื่น (navigate('/dashboard', { state: { openAdjust: true } })): เปิดหน้าต่างปรับยอดเมื่อโหลดสรุปเสร็จ
+  const wantAdjust = !!(location.state && location.state.openAdjust);
+  useEffect(() => {
+    if (!wantAdjust || loading || !summary) return;
+    setMonth(curMonth); setYear(curYear);
+    if (month === curMonth && year === curYear) {
+      setAdjustOpen(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [wantAdjust, loading, summary, month, year, curMonth, curYear, navigate, location.pathname]);
 
   const cardStyle = { background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.08)' };
   const grid = (cols, align) => ({
@@ -719,6 +737,16 @@ export default function Dashboard() {
           {hasCarry && (
             <div className="sum-r">
               <span>{monthNet < 0 ? `${isCurView ? 'เดือนนี้' : 'เดือนนั้น'}เงินลดลง` : `${isCurView ? 'เดือนนี้' : 'เดือนนั้น'}เงินเพิ่มขึ้น`} <b style={{ color: monthNet < 0 ? '#D0661A' : '#16a34a' }}>{monthNet >= 0 ? '+' : '−'}฿{fmt(Math.abs(monthNet))}</b></span>
+              {/* ปรับยอดคงเหลือของเดือนนี้ (ไม่ใช่รายรับ-รายจ่าย แสดงแยกให้เห็นว่าทำไมยอดเปลี่ยน) */}
+              {Math.abs(summary.adjust_month || 0) >= 0.01 && (
+                <span data-adjust-month>ปรับยอด <b style={{ color: '#6F6860' }}>{summary.adjust_month > 0 ? '+' : '−'}฿{fmt(Math.abs(summary.adjust_month))}</b></span>
+              )}
+              {isCurView && (
+                <button type="button" className="dash-adj" onClick={() => setAdjustOpen(true)} title="ปรับยอดให้ตรงกับเงินที่มีจริง" data-adjust-open>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></svg>
+                  ปรับยอด
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -917,6 +945,13 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+      {adjustOpen && (
+        <BalanceAdjustModal
+          balance={closing}
+          onClose={() => setAdjustOpen(false)}
+          onSaved={() => { setAdjustOpen(false); setReloadKey((k) => k + 1); }}
+        />
+      )}
     </div>
   );
 }

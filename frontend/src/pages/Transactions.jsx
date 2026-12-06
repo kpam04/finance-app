@@ -9,6 +9,7 @@ import CategoryFilterSelect from '../components/CategoryFilterSelect.jsx';
 import InfoTitle from '../components/InfoTitle.jsx';
 import ExportCsvModal from '../components/ExportCsvModal.jsx';
 import SavingEditModal from '../components/SavingEditModal.jsx';
+import BalanceAdjustModal from '../components/BalanceAdjustModal.jsx';
 import GoalFundPicker, { IconGoalSm } from '../components/GoalFundPicker.jsx';
 import SoftSelect from '../components/SoftSelect.jsx';
 import UnusualHint, { useUnusual, resetTypical } from '../components/UnusualHint.jsx';
@@ -73,14 +74,20 @@ const IconTrash = () => (
 const TYPE_OPTIONS = [['', 'ทั้งหมด'], ['expense', 'รายจ่าย'], ['income', 'รายรับ']];
 // "การออม" เลือกได้จากช่องหมวดหมู่ (หัวข้อพิเศษบนสุด เฉพาะตอนประเภท = ทั้งหมด) → ตัวกรอง type = 'saving'
 const SAVING_OPT = '__saving';
-const TYPE_LABEL = { income: 'รายรับ', expense: 'รายจ่าย', saving: 'การออม' };
+const ADJUST_OPT = '__adjust'; // "ปรับยอด" (ปรับยอดคงเหลือให้ตรงกับเงินจริง) → ตัวกรอง type = 'adjust'
+const SPECIAL_TYPES = ['saving', 'adjust']; // ประเภทพิเศษที่เลือกจากช่องหมวดหมู่ (ไม่มีหมวดให้กรอง)
+const TYPE_LABEL = { income: 'รายรับ', expense: 'รายจ่าย', saving: 'การออม', adjust: 'ปรับยอด' };
 
 // รายการออม/ถอน (สร้างจากหน้าเป้าหมายเท่านั้น): ออมเข้าเป้า = เงินคงเหลือลด / ถอนจากเป้า = เงินคงเหลือเพิ่ม ไม่ใช่รายรับ-รายจ่าย
 const isSaving = (t) => t.type === 'saving' || t.type === 'withdraw';
 const IconGoal = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /></svg>
 );
-const SPECIAL_CATS = [{ value: SAVING_OPT, name: 'การออม', icon: <IconGoal /> }];
+const IconScale = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v16M6 20h12" /><path d="M5 8h14" /><path d="M5 8l-2.5 5a2.5 2.5 0 0 0 5 0zM19 8l-2.5 5a2.5 2.5 0 0 0 5 0z" /></svg>
+);
+const isAdjust = (t) => t.type === 'adjust';
+const SPECIAL_CATS = [{ value: SAVING_OPT, name: 'การออม', icon: <IconGoal /> }, { value: ADJUST_OPT, name: 'ปรับยอด', icon: <IconScale /> }];
 const IconLockSm = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
 );
@@ -119,6 +126,9 @@ const txCss = `
 .tx-sav-note small { font-size: 12px; color: #8A8177; }
 .tx-sav-gone { color: #9a9184; font-size: 12px; }
 .transactions-table td.num.saving { color: #3E7E7A; }
+.transactions-table td.num.adjust { color: #6F6860; }
+.transactions-table tr.tx-adj-row td { background: #FAF9F7; }
+.tx-adj-cat { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: #EEEDEA; color: #6F6860; font-size: 12.5px; font-weight: 600; }
 .transactions-table td.num.withdraw { color: #4F6E80; }
 .tx-locked { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #9a9184; }
 .tx-sav-sum { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 4px; padding: 8px 12px; border-radius: 10px; background: #F1F6F5; font-size: 13.5px; color: #4b5563; }
@@ -200,6 +210,7 @@ export default function Transactions() {
   const [showExport, setShowExport] = useState(false); // หน้าต่างส่งออก CSV
   const [savingSum, setSavingSum] = useState(null); // สรุปตอนกรอง "การออม" { saved, withdrawn, net, count }
   const [savingEdit, setSavingEdit] = useState(null); // รายการออม/ถอนที่กำลังแก้
+  const [adjustEdit, setAdjustEdit] = useState(null); // รายการปรับยอดที่กำลังแก้
   const [usableGoals, setUsableGoals] = useState([]); // เป้าที่สำเร็จแล้วและยังมีเงินเหลือ (จ่ายจากเงินออม)
   const [formGoals, setFormGoals] = useState([]); // ตัวเลือกในฟอร์มเพิ่ม/แก้ (ตอนแก้นับยอดเดิมของรายการนั้นคืน)
   const refreshGoals = useCallback(() => {
@@ -437,6 +448,7 @@ export default function Transactions() {
   // เปิดฟอร์มแก้ไขรายการ
   const startEdit = (t) => {
     if (isSaving(t)) { setSavingEdit(t); return; } // รายการออม/ถอน: แก้ได้แค่จำนวนเงินกับวันที่
+    if (isAdjust(t)) { setAdjustEdit(t); return; } // ปรับยอด: แก้ทิศทาง/จำนวน/บันทึก
     setEditingId(t.transaction_id);
 
     setForm({
@@ -458,7 +470,9 @@ export default function Transactions() {
     const confirmed = window.confirm(
       isSaving(t)
         ? `ลบรายการ${t.type === 'withdraw' ? 'ถอน' : 'ออม'} ${money(t.amount)} ของเป้า "${t.goal_name}" ใช่หรือไม่?\n${t.type === 'withdraw' ? 'ยอดในเป้าจะเพิ่มกลับ และเงินคงเหลือลดลง' : 'ยอดในเป้าจะลดลง และเงินกลับไปที่เงินคงเหลือ'}`
-        : `ลบรายการ "${t.note || t.category_name}" ใช่หรือไม่?`
+        : isAdjust(t)
+          ? `ลบการปรับยอด ${t.adj_dir === 'out' ? '−' : '+'}${money(t.amount)} ใช่หรือไม่?\nเงินคงเหลือจะกลับไปเป็นยอดก่อนปรับ`
+          : `ลบรายการ "${t.note || t.category_name}" ใช่หรือไม่?`
     );
 
     if (!confirmed) return;
@@ -511,17 +525,18 @@ export default function Transactions() {
     setPage(1);
     setFilter((f) => {
       const cat = cats.find((c) => String(c.category_id) === String(f.category_id));
-      const keep = val !== 'saving' && (!val || !cat || cat.type === val); // การออมไม่มีหมวดให้กรอง
+      const keep = !SPECIAL_TYPES.includes(val) && (!val || !cat || cat.type === val); // การออม/ปรับยอดไม่มีหมวดให้กรอง
       return { ...f, type: val, category_id: keep ? f.category_id : '' };
     });
   };
   const setCategory = (id) => {
     setPage(1);
     if (id === SAVING_OPT) setFilter((f) => ({ ...f, type: 'saving', category_id: '' }));
-    else setFilter((f) => ({ ...f, category_id: id, type: f.type === 'saving' ? '' : f.type }));
+    else if (id === ADJUST_OPT) setFilter((f) => ({ ...f, type: 'adjust', category_id: '' }));
+    else setFilter((f) => ({ ...f, category_id: id, type: SPECIAL_TYPES.includes(f.type) ? '' : f.type }));
   };
   // การออมอยู่ใต้ "ทั้งหมด": ปุ่มประเภทแสดง "ทั้งหมด" ตอนกรองการออม
-  const segType = filter.type === 'saving' ? '' : filter.type;
+  const segType = SPECIAL_TYPES.includes(filter.type) ? '' : filter.type;
   const typeKey = (e) => {
     const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
     if (!(e.key in keys)) return;
@@ -653,7 +668,7 @@ export default function Transactions() {
             <CategoryFilterSelect
               categories={cats}
               type={segType}
-              value={filter.type === 'saving' ? SAVING_OPT : filter.category_id}
+              value={filter.type === 'saving' ? SAVING_OPT : filter.type === 'adjust' ? ADJUST_OPT : filter.category_id}
               onChange={setCategory}
               ariaLabel="กรองตามหมวดหมู่"
               special={SPECIAL_CATS}
@@ -734,13 +749,20 @@ export default function Transactions() {
 
               {/* แสดงข้อมูลแต่ละรายการ */}
               {rows.map((t) => (
-                <tr key={t.transaction_id}>
+                <tr key={t.transaction_id} className={isAdjust(t) ? 'tx-adj-row' : undefined}>
 
                   <td data-label="วันที่">
                     {t.transaction_date}
                   </td>
 
-                  {isSaving(t) ? (
+                  {isAdjust(t) ? (
+                    <>
+                      <td data-label="หมวดหมู่">
+                        <span className="tx-adj-cat" data-tx-adjust-cat><IconScale />ปรับยอด</span>
+                      </td>
+                      <td data-label="บันทึก">{t.note || '-'}</td>
+                    </>
+                  ) : isSaving(t) ? (
                     <>
                       <td data-label="หมวดหมู่">
                         <span className={`tx-sav-cat${t.type === 'withdraw' ? ' w' : ''}`} data-tx-saving-cat><IconGoal />การออม</span>
@@ -780,8 +802,8 @@ export default function Transactions() {
                     data-label="จำนวนเงิน"
                     className={`num ${t.type}`}
                   >
-                    {/* ออมเข้าเป้า = เงินคงเหลือลด (−) / ถอนจากเป้า = เงินคงเหลือเพิ่ม (+) */}
-                    {t.type === 'income' || t.type === 'withdraw' ? '+' : '-'}
+                    {/* ออมเข้าเป้า = เงินคงเหลือลด (−) / ถอนจากเป้า = เงินคงเหลือเพิ่ม (+) / ปรับยอด ตามทิศทาง */}
+                    {t.type === 'income' || t.type === 'withdraw' || (isAdjust(t) && t.adj_dir !== 'out') ? '+' : '-'}
                     {money(t.amount)}
                   </td>
 
@@ -863,6 +885,13 @@ export default function Transactions() {
 
       </div>
 
+      {adjustEdit && (
+        <BalanceAdjustModal
+          tx={adjustEdit}
+          onClose={() => setAdjustEdit(null)}
+          onSaved={async () => { setAdjustEdit(null); await load(); }}
+        />
+      )}
       {savingEdit && (
         <SavingEditModal
           tx={savingEdit}

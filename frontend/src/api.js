@@ -179,6 +179,7 @@ export const api = {
   undoImport: (batchId) => request(`/transactions/import/${batchId}`, { method: 'DELETE' }),
   createTransaction: (data) => request('/transactions', { method: 'POST', body: data }),
   updateTransaction: (id, data) => request(`/transactions/${id}`, { method: 'PUT', body: data }),
+  adjustBalance: (data) => request('/transactions/adjust', { method: 'POST', body: data }), // ปรับยอดคงเหลือ { actual_balance, note }
   deleteTransaction: (id) => request(`/transactions/${id}`, { method: 'DELETE' }),
 
     // ตัวเรียกทั่วไป (ใช้กับ Dashboard.jsx)

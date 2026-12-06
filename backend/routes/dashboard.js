@@ -6,6 +6,7 @@ const Category = require('../models/Category');
 const auth = require('../middleware/auth');
 const { spendableFor } = require('../services/spendable');
 const { ensureCurrentMonthBudgets } = require('../services/budgetAlert');
+const { totalsFor: totalsForUser, savingNet } = require('../services/balance');
 
 const router = express.Router();
 router.use(auth);
@@ -31,21 +32,8 @@ const monthRange = (year, month) => ({
   end: new Date(Date.UTC(year, month, 1)),
 });
 
-// ยอดรวมรายรับ/รายจ่ายในช่วงเวลา
-async function totalsFor(userObjId, start, end) {
-  const rows = await Transaction.aggregate([
-    { $match: { user: userObjId, date: { $gte: start, $lt: end } } },
-    { $group: { _id: '$type', total: { $sum: '$amount' }, used: { $sum: { $ifNull: ['$goal_used', 0] } } } },
-  ]);
-  // saving / withdraw = ออมเข้า / ถอนออกจากเป้าหมาย (ไม่ใช่รายรับ-รายจ่าย แต่ทำให้เงินคงเหลือลด/เพิ่ม)
-  // goal_used = ส่วนของรายจ่ายที่ "จ่ายจากเงินออม" (หักไปแล้วตอนออม จึงคืนเข้าเงินคงเหลือ)
-  const t = { income: 0, expense: 0, saving: 0, withdraw: 0, goal_used: 0 };
-  rows.forEach((r) => {
-    if (r._id in t) t[r._id] = r.total;
-    if (r._id === 'expense') t.goal_used = r.used || 0;
-  });
-  return t;
-}
+// ยอดรวมรายรับ/รายจ่าย/ออม/ปรับยอดในช่วงเวลา (services/balance.js)
+const totalsFor = (userObjId, start, end) => totalsForUser(userObjId, start, end);
 
 // รายจ่ายแยกตามหมวด (เรียงมากไปน้อย)
 function expenseByCategory(userObjId, start, end) {
@@ -89,10 +77,11 @@ router.get('/summary', async (req, res) => {
     // คงเหลือสะสมสิ้นเดือน = ยอดสะสมยกมา + รายรับ - รายจ่ายของเดือนที่เลือก
     // เงินที่ออมเข้าเป้าหมายถูกหักออก (ย้ายไปอยู่ในเป้า) แต่ไม่นับเป็นรายจ่าย
     const beforeTotals = await totalsFor(userObjId, new Date(0), start);
-    const savingBefore = beforeTotals.saving - beforeTotals.withdraw - beforeTotals.goal_used;
-    const savingMonth = totals.saving - totals.withdraw - totals.goal_used; // ออมสุทธิเดือนนี้ (ออม - ถอน - จ่ายจากเงินออม)
-    const openingBalance = round(beforeTotals.income - beforeTotals.expense - savingBefore);
-    const closingBalance = round(openingBalance + totals.income - totals.expense - savingMonth);
+    // ปรับยอดคงเหลือ (adjust) มีผลกับเงินคงเหลือเท่านั้น ไม่นับเป็นรายรับ-รายจ่าย
+    const savingBefore = savingNet(beforeTotals);
+    const savingMonth = savingNet(totals); // ออมสุทธิเดือนนี้ (ออม - ถอน - จ่ายจากเงินออม)
+    const openingBalance = round(beforeTotals.income - beforeTotals.expense - savingBefore + beforeTotals.adjust);
+    const closingBalance = round(openingBalance + totals.income - totals.expense - savingMonth + totals.adjust);
 
     // สัดส่วนรายจ่ายตามหมวด
     const byCat = (await expenseByCategory(userObjId, start, end)).map((c) => ({
@@ -111,6 +100,7 @@ router.get('/summary', async (req, res) => {
           _id: { ym: { $dateToString: { format: '%Y-%m', date: '$date' } }, type: '$type' },
           total: { $sum: '$amount' },
           used: { $sum: { $ifNull: ['$goal_used', 0] } },
+          signed: { $sum: { $cond: [{ $eq: ['$adj_dir', 'out'] }, { $multiply: ['$amount', -1] }, '$amount'] } },
         },
       },
     ]);
@@ -118,7 +108,7 @@ router.get('/summary', async (req, res) => {
     const trend = {};
     for (let i = 5; i >= 0; i--) {
       const ym = new Date(Date.UTC(year, month - 1 - i, 1)).toISOString().slice(0, 7);
-      trend[ym] = { month: ym, income: 0, expense: 0, saving: 0 };
+      trend[ym] = { month: ym, income: 0, expense: 0, saving: 0, adjust: 0 };
     }
     trendRows.forEach((r) => {
       const m = trend[r._id.ym];
@@ -127,6 +117,7 @@ router.get('/summary', async (req, res) => {
       if (r._id.type === 'expense' && r.used) m.saving = round(m.saving - r.used); // จ่ายจากเงินออม = ดึงเงินออกจากเป้า
       else if (r._id.type === 'saving') m.saving = round(m.saving + r.total); // saving = ออมสุทธิของเดือน (ออม - ถอน)
       else if (r._id.type === 'withdraw') m.saving = round(m.saving - r.total);
+      else if (r._id.type === 'adjust') m.adjust = round(r.signed); // ปรับยอดคงเหลือสุทธิของเดือน (ใช้คำนวณเส้นยอดคงเหลือย้อนหลัง)
     });
 
     res.json({
@@ -138,6 +129,7 @@ router.get('/summary', async (req, res) => {
         balance: round(totals.income - totals.expense), // ส่วนต่างของเดือนนี้ (ค่าเดิม)
         opening_balance: openingBalance,
         closing_balance: closingBalance,
+        adjust_month: round(totals.adjust), // ปรับยอดคงเหลือสุทธิของเดือนนี้
         saving_month: round(savingMonth), // ออมสุทธิเข้าเป้าหมายเดือนนี้ (ออม - ถอน หักจากเงินคงเหลือแล้ว)
         expense_by_category: byCat,
         monthly_trend: Object.values(trend),

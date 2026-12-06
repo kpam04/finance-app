@@ -153,6 +153,7 @@ const css = `
 .im-tabs-left .n span { color: var(--muted, #8A8177); font-size: 12.5px; }
 .im .btn-line.risk { border-color: #EEDFB8; background: #FBF5E6; color: #866A2C; }
 .im-tag.ok { background: #EEF2EA; color: #5E7259; }
+.im-adjlink { margin-top: 16px; display: flex; justify-content: center; align-items: center; gap: 5px; color: var(--muted, #8A8177); font-size: 13px; }
 .im-err { color: #A65A4F; font-size: 13px; margin-top: 10px; }
 .im-howto { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--border, #E9E1D6); border-radius: 10px; background: #fff; font-size: 13px; line-height: 1.7; color: var(--text, #3F3A34); }
 .im-howto ol { margin: 0; padding-left: 20px; }
@@ -1025,6 +1026,10 @@ export default function ImportTransactions() {
               <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-line" onClick={restart}>นำเข้าไฟล์อื่น</button>
                 <button type="button" className="btn" onClick={() => navigate('/transactions')}>ดูรายการที่นำเข้า</button>
+              </div>
+              <div className="im-adjlink" data-im-adjust>
+                <IconInfo size={13} /> ยอดคงเหลือไม่ตรงกับเงินจริง?{' '}
+                <button type="button" className="im-link" onClick={() => navigate('/dashboard', { state: { openAdjust: true } })}>ปรับยอด</button>
               </div>
               <div className="im-undo">
                 <span>{sheetInfo.length > 1 ? 'นำเข้าผิดแท็บ?' : 'นำเข้าผิดไฟล์?'}</span>

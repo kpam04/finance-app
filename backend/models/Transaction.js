@@ -4,7 +4,7 @@ const schema = new mongoose.Schema({
   user:      { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   // saving / withdraw = ออมเข้าเป้าหมาย / ถอนออกจากเป้าหมาย (ไม่ใช่รายรับ-รายจ่าย ไม่มีหมวด) สร้างได้จากหน้าเป้าหมายเท่านั้น
   category:  { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: function () { return this.type === 'income' || this.type === 'expense'; }, default: null },
-  type:      { type: String, enum: ['income', 'expense', 'saving', 'withdraw'], required: true },
+  type:      { type: String, enum: ['income', 'expense', 'saving', 'withdraw', 'adjust'], required: true },
   amount:    { type: Number, required: true, min: 0.01 },
   note:      { type: String, default: '' },
   date:      { type: Date, required: true },
@@ -22,6 +22,8 @@ const schema = new mongoose.Schema({
   // นำเข้าจากไฟล์ (ใช้ยกเลิกทั้งชุดภายใน 24 ชม.) / month_total = ยอดรวมทั้งเดือนจากตารางสรุปรายเดือน (ไม่นับในการวิเคราะห์รายวัน)
   import_batch: { type: mongoose.Schema.Types.ObjectId, ref: 'ImportBatch', default: null },
   month_total:  { type: Boolean, default: false },
+  // adjust = ปรับยอดคงเหลือให้ตรงกับเงินจริง (ไม่มีหมวด ไม่นับเป็นรายรับ-รายจ่าย) in = เพิ่ม / out = ลด
+  adj_dir: { type: String, enum: ['in', 'out', null], default: null },
 }, { timestamps: true });
 
 schema.index({ user: 1, date: -1 });
