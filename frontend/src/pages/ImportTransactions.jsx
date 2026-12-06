@@ -8,6 +8,7 @@ import * as P from '../utils/importParse.js';
 
 const STEPS = ['เลือกไฟล์', 'จับคู่คอลัมน์', 'ตรวจรายการ', 'เสร็จสิ้น'];
 const PAGE = 100;
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmt = (n) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const thDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${Number(iso.slice(0, 4)) + 543}` : '');
 const TH_MONTH = ['', 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
@@ -109,6 +110,9 @@ const css = `
 .im-sub { font-size: 12px; color: #A79E93; margin-top: 3px; }
 .im tr.err td { background: #FDF6F4; }
 .im tr.dup td { background: #FFFCF3; }
+.im tr.future td { background: #F7F9FB; }
+.im-tag.fut { background: #ECF1F5; color: #5B7186; }
+.im-mc.future { background: #F7F9FB; border-color: #D9E2EA; }
 .im td.desc { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .im input.im-fix { width: 140px; padding: 4px 8px; font-size: 13px; border: 1px solid #E3B7AE; border-radius: 7px; background: #fff; box-shadow: none; }
 .im-more { text-align: center; padding: 12px; }
@@ -120,6 +124,10 @@ const css = `
 .im-grid2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; }
 .im-lbl { font-size: 12.5px; color: var(--muted, #8A8177); margin: 0 0 6px; }
 .im-side > div { margin-bottom: 14px; }
+.im-stack { display: flex; flex-direction: column; gap: 6px; }
+.im-side.wide { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: flex-start; }
+.im-side.wide > div { margin-bottom: 10px; }
+.im-side.wide > .im-note, .im-side.wide > .im-hint { flex: 1 1 100%; }
 .im-okl { display: flex; gap: 8px; align-items: center; color: #5E7259; font-size: 13px; padding: 4px 0; }
 .im-okl.bad { color: #A65A4F; }
 .im-okl .b { width: 20px; height: 20px; border-radius: 50%; background: #EEF2EA; display: grid; place-items: center; flex: 0 0 20px; }
@@ -426,18 +434,21 @@ function MapRows({ grid, headerIdx, roles, guessed, setRole, dateOrder, setDateO
 }
 
 // ---------- ขั้นที่ 2: ตารางสรุปรายเดือน ----------
-function MapMonthly({ detect, built, catName, year, setYear, day, setDay, conflicts }) {
+function MapMonthly({ detect, built, cats, setRowOverride, year, setYear, day, setDay, conflicts }) {
   const keyOf = (m) => `${m.year || year}-${String(m.month).padStart(2, '0')}`;
   const hot = (m) => !!conflicts[keyOf(m)];
   const needYear = detect.months.some((m) => !m.year);
   const nowY = new Date().getFullYear();
   const years = [nowY - 3, nowY - 2, nowY - 1, nowY];
+  const many = detect.months.length > 3; // หลายเดือน: ตารางเต็มความกว้าง ตั้งค่าอยู่ด้านบน
+  const bad = built.checks.filter((c) => !c.ok);
+  const checkText = (c) => `${c.label}${detect.months.length > 1 ? ` (${TH_MON[c.month]})` : ''}`;
   return (
-    <div className="im-grid2">
-      <div className="im-scroll">
+    <div className={many ? 'im-stack' : 'im-grid2'}>
+      <div className="im-scroll" style={many ? { order: 2 } : undefined}>
         <table>
           <thead>
-            <tr><th>รายการ</th>{detect.months.map((m) => <th key={m.col} style={{ textAlign: 'right', background: hot(m) ? '#FBF5E6' : undefined }}>{detect.months.length > 4 ? TH_MON[m.month] : TH_MONTH[m.month]}</th>)}<th>ประเภท</th><th>หมวดที่เดาได้</th></tr>
+            <tr><th>รายการ</th><th>ประเภท</th><th>หมวด</th>{detect.months.map((m) => <th key={m.col} style={{ textAlign: 'right', background: hot(m) ? '#FBF5E6' : undefined }}>{detect.months.length > 4 ? TH_MON[m.month] : TH_MONTH[m.month]}</th>)}</tr>
           </thead>
           <tbody>
             {built.rows.map((r) => {
@@ -449,21 +460,39 @@ function MapMonthly({ detect, built, catName, year, setYear, day, setDay, confli
               });
               if (r.kind !== 'item') {
                 const why = r.kind === 'total' ? 'แถวสรุป ใช้ตรวจยอด' : r.kind === 'net' ? 'แถวคงเหลือ' : 'ไม่มีตัวเลข';
-                return <tr key={r.line} className="skipr"><td>{r.label}</td>{nums}<td /><td className="im-sub">ข้าม · {why}</td></tr>;
+                return <tr key={r.line} className="skipr"><td>{r.label}</td><td /><td className="im-sub">ข้าม · {why}</td>{nums}</tr>;
               }
+              const own = cats.filter((c) => c.type === r.type && !c.hidden);
               return (
                 <tr key={r.line}>
-                  <td>{r.label}</td>{nums}
-                  <td><span className={`im-typ ${r.type === 'income' ? 'i' : 'e'}`}>{r.type === 'income' ? 'รับ' : 'จ่าย'}</span></td>
-                  <td>{r.catSource === 'fallback' ? <span className="im-tag dup">เลือกหมวดในขั้นถัดไป</span> : <span style={{ color: '#8A8177' }}>{catName(r.category_id)}</span>}</td>
+                  <td style={r.unnamed ? { color: '#A79E93' } : undefined}>{r.label}</td>
+                  <td>
+                    <button type="button" className={`im-typ ${r.type === 'income' ? 'i' : 'e'}`} title="แตะเพื่อสลับรับ/จ่าย" onClick={() => setRowOverride(r.line, { type: r.type === 'income' ? 'expense' : 'income' })} data-im-rowtype={r.line}>
+                      {r.type === 'income' ? 'รับ' : 'จ่าย'}
+                    </button>
+                  </td>
+                  <td>
+                    <select className={`im-sel${r.catSource === 'fallback' ? ' warn' : ''}`} value={r.category_id || ''} onChange={(e) => setRowOverride(r.line, { category_id: e.target.value })} aria-label={`หมวดของ ${r.label}`} data-im-rowcat={r.line}>
+                      {!own.some((c) => c.category_id === r.category_id) && <option value="">เลือกหมวด</option>}
+                      {own.map((c) => <option key={c.category_id} value={c.category_id}>{c.name}</option>)}
+                    </select>
+                  </td>
+                  {nums}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      <div className="im-side">
-        <div><p className="im-lbl">คอลัมน์เดือนที่พบ</p><div className="im-chips" style={{ marginBottom: 0 }}>{detect.months.map((m) => <span key={m.col} className="im-chip on" style={{ cursor: 'default' }}>{TH_MONTH[m.month]}{m.year ? ` ${m.year + 543}` : ''}</span>)}</div></div>
+      <div className={many ? 'im-side wide' : 'im-side'}>
+        <div>
+          <p className="im-lbl">คอลัมน์เดือนที่พบ</p>
+          <div className="im-chips" style={{ marginBottom: 0 }}>
+            {many
+              ? <span className="im-chip on" style={{ cursor: 'default' }}>{TH_MON[detect.months[0].month]} – {TH_MON[detect.months[detect.months.length - 1].month]} ({detect.months.length} เดือน)</span>
+              : detect.months.map((m) => <span key={m.col} className="im-chip on" style={{ cursor: 'default' }}>{TH_MONTH[m.month]}{m.year ? ` ${m.year + 543}` : ''}</span>)}
+          </div>
+        </div>
         {needYear && (
           <div>
             <p className="im-lbl">ปี</p>
@@ -482,13 +511,28 @@ function MapMonthly({ detect, built, catName, year, setYear, day, setDay, confli
         {built.checks.length > 0 && (
           <div>
             <p className="im-lbl">ตรวจกับแถวรวมในไฟล์</p>
-            {built.checks.map((c, i) => (
+            {built.checks.length > 2 && (
+              <div className={`im-okl${bad.length ? ' bad' : ''}`} data-im-checksum>
+                <span className="b">{bad.length ? <IconWarn size={12} /> : <IconCheck size={12} />}</span>
+                {bad.length ? `ไม่ตรง ${bad.length} จาก ${built.checks.length} จุด` : `ยอดรวมตรงกับไฟล์ครบทั้ง ${built.checks.length} จุด`}
+              </div>
+            )}
+            {(built.checks.length > 2 ? bad : built.checks).map((c, i) => (
               <div key={i} className={`im-okl${c.ok ? '' : ' bad'}`} data-im-check>
                 <span className="b">{c.ok ? <IconCheck size={12} /> : <IconWarn size={12} />}</span>
-                {c.ok ? `${c.label}${detect.months.length > 1 ? ` (${TH_MON[c.month]})` : ''} ${fmt(c.expected)} ตรงกับไฟล์` : `${c.label}${detect.months.length > 1 ? ` (${TH_MON[c.month]})` : ''} ในไฟล์ ${fmt(c.expected)} แต่รวมได้ ${fmt(c.got)}`}
+                {c.ok ? `${checkText(c)} ${fmt(c.expected)} ตรงกับไฟล์` : `${checkText(c)} ในไฟล์ ${fmt(c.expected)} แต่รวมได้ ${fmt(c.got)}`}
               </div>
             ))}
           </div>
+        )}
+        {built.rows.some((r) => r.kind === 'item' && r.catSource === 'fallback') && (
+          <div className="im-hint" style={{ marginTop: 0, marginBottom: 10 }} data-im-nocat>
+            <IconInfo size={13} />
+            <span>ยังไม่ได้เลือกหมวด {built.rows.filter((r) => r.kind === 'item' && r.catSource === 'fallback').length} แถว (ช่องสีเหลือง) เลือกในตารางนี้ หรือเลือกทีละรายการในขั้นถัดไปก็ได้ ไม่บังคับ</span>
+          </div>
+        )}
+        {built.items.some((i) => i.date.slice(0, 7) > todayIso().slice(0, 7)) && (
+          <div className="im-note y" style={{ marginBottom: 10 }}><IconInfo size={14} /><span>มีเดือนที่ยังมาไม่ถึง (อาจเป็นแผนล่วงหน้า) ระบบจะไม่ติ๊กเดือนเหล่านี้ไว้ให้</span></div>
         )}
         <div className="im-note y"><IconInfo size={14} /><span>รายการทั้งเดือนจะลงวันเดียวกัน กราฟรายเดือนและงบประมาณยังถูกต้อง แต่การวิเคราะห์ตามวันจะไม่นับรายการกลุ่มนี้</span></div>
       </div>
@@ -531,6 +575,7 @@ function MonthWarn({ conflicts, mode }) {
 
 function Note({ it }) {
   if (it.status === 'error') return <span className="im-tag err"><IconWarn size={12} /> {it.errors[0]}</span>;
+  if (it.status === 'future') return <span className="im-tag fut">อยู่ในอนาคต</span>;
   if (it.status === 'dup') {
     return (
       <div>
@@ -561,6 +606,7 @@ function Review({ items, cats, filter, setFilter, update, narrow }) {
     all: items.length,
     ok: items.filter((i) => i.status === 'ok').length,
     dup: items.filter((i) => i.status === 'dup').length,
+    future: items.filter((i) => i.status === 'future').length,
     error: items.filter((i) => i.status === 'error').length,
     nocat: items.filter((i) => i.status !== 'error' && i.catSource === 'fallback' && !i.catEdited).length,
   }), [items]);
@@ -586,6 +632,7 @@ function Review({ items, cats, filter, setFilter, update, narrow }) {
         {chip('all', 'ทั้งหมด')}
         {chip('ok', 'พร้อมนำเข้า', '#9AAB91')}
         {counts.dup > 0 && chip('dup', 'อาจซ้ำ', '#D9B55E')}
+        {counts.future > 0 && chip('future', 'เดือนในอนาคต', '#B9C8D6')}
         {counts.error > 0 && chip('error', 'มีปัญหา', '#C98278')}
         {counts.nocat > 0 && chip('nocat', 'ยังไม่มีหมวด', '#EEDFB8')}
       </div>
@@ -630,8 +677,8 @@ function Review({ items, cats, filter, setFilter, update, narrow }) {
         </div>
       )}
       {list.length > shown && <div className="im-more"><button type="button" className="btn btn-sm btn-line" onClick={() => setShown((n) => n + PAGE)}>แสดงเพิ่ม (เหลืออีก {list.length - shown} รายการ)</button></div>}
-      {(counts.dup > 0 || counts.error > 0) && (
-        <div className="im-note y" style={{ marginTop: 14 }}><IconInfo size={14} /><span>รายการ “อาจซ้ำ” ไม่ได้ติ๊กไว้ให้ ถ้าไม่ใช่รายการเดียวกันให้ติ๊กเพิ่มเอง · รายการที่มีปัญหาต้องแก้ก่อนจึงจะเลือกได้</span></div>
+      {(counts.dup > 0 || counts.error > 0 || counts.future > 0) && (
+        <div className="im-note y" style={{ marginTop: 14 }}><IconInfo size={14} /><span>รายการ “อาจซ้ำ” และ “เดือนในอนาคต” ไม่ได้ติ๊กไว้ให้ ถ้าต้องการให้ติ๊กเพิ่มเอง · รายการที่มีปัญหาต้องแก้ก่อนจึงจะเลือกได้</span></div>
       )}
     </div>
   );
@@ -673,6 +720,7 @@ export default function ImportTransactions() {
   const [sheetInfo, setSheetInfo] = useState([]); // [{ name, summary }] ของไฟล์ที่มีหลายแท็บ
   const [sheetWhy, setSheetWhy] = useState(''); // ที่มาของแท็บที่เลือกไว้ก่อน: link | name | first | user
   const [monthStats, setMonthStats] = useState({});
+  const [overrides, setOverrides] = useState({}); // ตารางสรุปรายเดือน: ประเภท/หมวดที่ผู้ใช้เลือกต่อแถว { line: { type, category_id } }
   const [imported, setImported] = useState({}); // แท็บที่นำเข้าแล้วในรอบนี้ { name: { count, mode, months } }
   const [grid, setGrid] = useState([]);
   const [mode, setMode] = useState('rows');
@@ -698,12 +746,12 @@ export default function ImportTransactions() {
   }, []);
   useEffect(() => { try { window.scrollTo(0, 0); } catch { /* ignore */ } }, [step]);
 
-  const catName = (id) => (cats.find((c) => c.category_id === id) || {}).name || '';
 
   // ตั้งค่าเริ่มต้นจากตาราง: ตารางสรุปรายเดือน หรือรายการรายวัน (หาแถวหัวตาราง + เดาคอลัมน์ + รูปแบบวันที่)
-  const analyze = (g) => {
+  const analyze = (g, name = '') => {
     setGrid(g);
     setStepErr('');
+    setOverrides({});
     const h = P.findHeaderRow(g);
     const r = P.guessColumns(g, h);
     setHeaderIdx(h); setRoles(r); setGuessed(r);
@@ -712,28 +760,37 @@ export default function ImportTransactions() {
     const d = P.detectMonthly(g);
     setDetect(d);
     setMode(d ? 'monthly' : 'rows');
-    if (d) { const m = d.months.find((x) => !x.year); setYear(m ? P.defaultYearFor(m.month) : new Date().getFullYear()); }
+    // ปีของตารางสรุปรายเดือน: จากชื่อแท็บ/ไฟล์ (เช่น "ปี2025") ถ้าไม่มีใช้ปีที่ใกล้ที่สุดที่ไม่เป็นอนาคต
+    if (d) { const m = d.months.find((x) => !x.year); setYear(P.yearFromName(name) || (m ? P.defaultYearFor(m.month) : new Date().getFullYear())); }
   };
 
   const onGrid = (s) => {
     setSrc(s);
     setImported({});
     let g = s.grid;
+    let sheetName = '';
     if (s.sheets) {
-      const all = s.sheets.map((name) => { const grid = s.gridOf(name); return { name, grid, summary: P.sheetSummary(grid) }; });
+      const all = s.sheets.map((name) => { const grid = s.gridOf(name); return { name, grid, summary: P.sheetSummary(grid, undefined, name) }; });
       setSheetInfo(all.map(({ name, summary }) => ({ name, summary })));
       const pick = P.pickDefaultSheet(all, { linkGrid: s.linkGrid });
       setSheet(pick.name); setSheetWhy(pick.reason);
+      sheetName = pick.name;
       g = all.find((x) => x.name === pick.name).grid;
     } else setSheetInfo([]);
     if (!g || !g.length) { setPageErr('ไม่พบข้อมูลในไฟล์นี้'); return; }
     setPageErr('');
-    analyze(g);
+    analyze(g, s.sheets ? sheetName : s.name);
     setStep(1);
   };
-  const changeSheet = (name) => { setSheet(name); setSheetWhy('user'); analyze(src.gridOf(name)); };
+  const changeSheet = (name) => { setSheet(name); setSheetWhy('user'); analyze(src.gridOf(name), name); };
 
-  const monthlyBuilt = useMemo(() => (mode === 'monthly' && detect ? P.buildMonthlyItems(grid, { detect, year, day, defaultType, categories: cats, history }) : null), [mode, detect, grid, year, day, defaultType, cats, history]);
+  const monthlyBuilt = useMemo(() => (mode === 'monthly' && detect ? P.buildMonthlyItems(grid, { detect, year, day, defaultType, categories: cats, history, overrides }) : null), [mode, detect, grid, year, day, defaultType, cats, history, overrides]);
+  const setRowOverride = (line, patch) => setOverrides((o) => {
+    const cur = o[line] || {};
+    const next = { ...cur, ...patch };
+    if ('type' in patch && patch.type !== cur.type) delete next.category_id; // เปลี่ยนประเภท: ให้ระบบเดาหมวดใหม่
+    return { ...o, [line]: next };
+  });
   const mapProblem = mode === 'rows' ? P.mappingProblem(roles) : '';
   // เดือนของรายการที่จะได้ (ใช้ตรวจนับซ้ำระหว่างแท็บรายวันกับแท็บสรุปรายเดือน)
   const previewMonths = useMemo(() => {
@@ -771,7 +828,7 @@ export default function ImportTransactions() {
     }
     setBusy(false);
     setExisting(ex);
-    const marked = P.markMonthConflicts(P.markDuplicates(built, ex), conflicts).map((it) => {
+    const marked = P.markFuture(P.markMonthConflicts(P.markDuplicates(built, ex), conflicts), todayIso()).map((it) => {
       const status = P.statusOf(it);
       return { ...it, status, checked: status === 'ok', cat0: it.category_id, catEdited: false };
     });
@@ -788,11 +845,11 @@ export default function ImportTransactions() {
       }
       // วันที่/ยอด/ประเภทเปลี่ยน: ตรวจซ้ำใหม่ทั้งชุด (คงการติ๊กเดิมไว้)
       const keep = new Map(next.map((it) => [it.id, it.checked]));
-      return P.markMonthConflicts(P.markDuplicates(next, existing), conflicts).map((it) => {
+      return P.markFuture(P.markMonthConflicts(P.markDuplicates(next, existing), conflicts), todayIso()).map((it) => {
         const status = P.statusOf(it);
         const was = list.find((x) => x.id === it.id);
         let checked = keep.get(it.id);
-        if (it.id === id && status === 'dup' && was.status !== 'dup') checked = false;
+        if (it.id === id && (status === 'dup' || status === 'future') && was.status !== status) checked = false;
         return { ...it, status, checked: status === 'error' ? false : checked };
       });
     });
@@ -813,9 +870,9 @@ export default function ImportTransactions() {
         stats: {
           rows_total: items.length,
           mapping_changed: mode === 'rows' && roles.some((r, k) => r !== guessed[k]),
-          auto_categorized: chosen.filter((i) => i.catSource !== 'fallback').length,
-          category_edited: chosen.filter((i) => i.catEdited).length,
-          dup_skipped: items.filter((i) => i.status === 'dup' && !i.checked).length,
+          auto_categorized: chosen.filter((i) => i.catSource !== 'fallback' && i.catSource !== 'user').length,
+          category_edited: chosen.filter((i) => i.catEdited || (i.catSource === 'user' && i.category_id !== i.catGuess)).length,
+          dup_skipped: items.filter((i) => (i.status === 'dup' || i.status === 'future') && !i.checked).length,
           error_skipped: items.filter((i) => i.status === 'error').length,
         },
       });
@@ -826,7 +883,7 @@ export default function ImportTransactions() {
         dupSkipped: items.filter((i) => i.status === 'dup' && !i.checked).length,
         errSkipped: items.filter((i) => i.status === 'error').length,
         otherSkipped: items.filter((i) => i.status === 'ok' && !i.checked).length,
-        auto: chosen.filter((i) => i.catSource !== 'fallback').length,
+        auto: chosen.filter((i) => i.catSource !== 'fallback' && i.catSource !== 'user').length,
       });
       setUndone(null);
       if (sheet && src.sheets) setImported((m) => ({ ...m, [sheet]: { count: r.data.count, mode, months: P.monthKeysOf(chosen) } }));
@@ -853,7 +910,7 @@ export default function ImportTransactions() {
   };
 
   // นำเข้าแท็บอื่นจากไฟล์เดิม (ไม่ต้องเลือกไฟล์/วางลิงก์ใหม่)
-  const openSheet = (name) => { setSheet(name); setSheetWhy('user'); analyze(src.gridOf(name)); setResult(null); setUndone(null); setItems([]); setStep(1); };
+  const openSheet = (name) => { setSheet(name); setSheetWhy('user'); analyze(src.gridOf(name), name); setResult(null); setUndone(null); setItems([]); setStep(1); };
   // แท็บนี้อาจนับซ้ำกับแท็บที่นำเข้าไปแล้วในรอบนี้ไหม (รายวัน vs สรุปรายเดือน เดือนเดียวกัน)
   const sheetRisk = (info) => {
     const want = info.summary.kind === 'monthly' ? 'rows' : info.summary.kind === 'rows' ? 'monthly' : null;
@@ -905,7 +962,7 @@ export default function ImportTransactions() {
           )}
           <MonthWarn conflicts={conflicts} mode={mode} />
           {mode === 'monthly'
-            ? <MapMonthly detect={detect} built={monthlyBuilt} catName={catName} year={year} setYear={setYear} day={day} setDay={setDay} conflicts={conflicts} />
+            ? <MapMonthly detect={detect} built={monthlyBuilt} cats={cats} setRowOverride={setRowOverride} year={year} setYear={setYear} day={day} setDay={setDay} conflicts={conflicts} />
             : <MapRows grid={grid} headerIdx={headerIdx} roles={roles} guessed={guessed} setRole={setRole} dateOrder={dateOrder} setDateOrder={setDateOrder} defaultType={defaultType} setDefaultType={setDefaultType} />}
           {(mapProblem || stepErr) && <div className="im-note r" style={{ marginTop: 14 }} data-im-err><IconWarn size={14} /><span>{mapProblem || stepErr}</span></div>}
           <div className="im-actions">

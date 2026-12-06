@@ -80,11 +80,24 @@ const TH_MONTHS = [
 ];
 const MONTH_WORDS = TH_MONTHS.map((names) => names.map((n) => n.toLowerCase().replace(/\./g, '')));
 // ชื่อเดือน → 1-12 (ไม่ใช่ชื่อเดือนคืน 0)
+// คำสะกดที่พบบ่อย: กรกฏาคม (ฏ แทน ฎ), พฤษจิกายน (ษ แทน ศ)
+const MONTH_TYPOS = { 'กรกฏาคม': 7, 'กรกฏ': 7, 'กฏ': 7, 'พฤษจิกายน': 11, 'พฤษจิกา': 11 };
 export function monthOf(word) {
   const w = str(word).toLowerCase().replace(/\./g, '').replace(/\s+/g, '');
   if (!w) return 0;
   for (let i = 0; i < 12; i += 1) if (MONTH_WORDS[i].includes(w)) return i + 1;
+  if (MONTH_TYPOS[w]) return MONTH_TYPOS[w];
+  const fixed = w.replace(/ฏ/g, 'ฎ');
+  for (let i = 0; i < 12; i += 1) if (MONTH_WORDS[i].includes(fixed)) return i + 1;
   return 0;
+}
+
+// ปีจากชื่อแท็บ/ชื่อไฟล์ เช่น "ปี2025" / "2569" / "Budget 2026" → ค.ศ. หรือ null
+export function yearFromName(name) {
+  const m = str(name).match(/(?:^|\D)(\d{4})(?:\D|$)/);
+  if (!m) return null;
+  const y = Number(m[1]) >= 2400 ? Number(m[1]) - 543 : Number(m[1]);
+  return y >= 2000 && y <= 2100 ? y : null;
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -310,10 +323,12 @@ export function pickCategory({ type, note, fileCategory }, categories, history) 
 }
 
 // ประวัติจาก API [{ note, type, category_id }] → Map สำหรับ pickCategory
+export const MONTH_TOTAL_SUFFIX = ' (ยอดรวมทั้งเดือน)';
+const stripSuffix = (s) => str(s).replace(/\s*\(ยอดรวมทั้งเดือน\)$/, '');
 export function historyMap(rows) {
   const m = new Map();
   for (const r of rows || []) {
-    const k = `${r.type}|${catKey(r.note)}`;
+    const k = `${r.type}|${catKey(stripSuffix(r.note))}`;
     if (!m.has(k)) m.set(k, r.category_id);
   }
   return m;
@@ -423,7 +438,7 @@ export function defaultYearFor(month, now = new Date()) {
 // opts: { detect, year (ค.ศ. ใช้เมื่อหัวคอลัมน์ไม่มีปี), day: 'first' | 'last', defaultType, categories, history }
 // คืน { items, rows (สำหรับแสดงตัวอย่าง), checks (ตรวจกับแถวรวม) }
 export function buildMonthlyItems(grid, opts) {
-  const { detect, year, day = 'first', defaultType = 'expense', categories = [], history = new Map() } = opts;
+  const { detect, year, day = 'first', defaultType = 'expense', categories = [], history = new Map(), overrides = {} } = opts;
   const { headerIdx, labelCol, months } = detect;
   const dateFor = (m) => {
     const y = m.year || year;
@@ -456,7 +471,15 @@ export function buildMonthlyItems(grid, opts) {
       rows.push({ line, label, kind: 'section', type: section });
       return;
     }
-    const row = { line, label, kind: hasNum ? 'item' : 'empty', type: section, vals };
+    // แถวไม่มีชื่อในคอลัมน์แรก: ใช้ข้อความในช่องอื่นของแถว (เช่น ชื่อที่จดไว้คอลัมน์ขวาสุด) ถ้าไม่มีใช้ "ไม่มีชื่อ (แถว n)"
+    let name = label;
+    let unnamed = false;
+    if (!name && hasNum) {
+      const alt = r.find((v, c) => c !== labelCol && !months.some((m) => m.col === c) && str(v) && !looksAmount(v));
+      name = alt ? str(alt) : `ไม่มีชื่อ (แถว ${line})`;
+      unnamed = !alt;
+    }
+    const row = { line, label: name, unnamed, kind: hasNum ? 'item' : 'empty', type: section, vals };
     rows.push(row);
     if (hasNum) block.push(row);
   });
@@ -471,10 +494,16 @@ export function buildMonthlyItems(grid, opts) {
       const asIncome = matchCategoryByKeyword(row.label, categories.filter((c) => c.type === 'income'), 'income');
       row.type = asIncome ? 'income' : defaultType;
     }
-    const note = cleanNote(`${row.label} (ยอดรวมทั้งเดือน)`);
-    const cat = pickCategory({ type: row.type, note: cleanNote(row.label) }, categories, history);
+    // ผู้ใช้เลือกประเภท/หมวดของแถวนี้ไว้ในขั้นจับคู่ (overrides[line] = { type?, category_id? })
+    const ov = overrides[row.line] || {};
+    if (ov.type === 'income' || ov.type === 'expense') row.type = ov.type;
+    const note = cleanNote(`${row.label}${MONTH_TOTAL_SUFFIX}`);
+    const guess = row.unnamed ? { category_id: autoCategorize('', categories.filter((c) => c.type === row.type && !c.hidden), row.type), source: 'fallback' } : pickCategory({ type: row.type, note: cleanNote(row.label) }, categories, history);
+    const userCat = ov.category_id && categories.some((c) => c.category_id === ov.category_id && c.type === row.type) ? ov.category_id : null;
+    const cat = userCat ? { category_id: userCat, source: 'user' } : guess;
     row.category_id = cat.category_id;
     row.catSource = cat.source;
+    row.catGuess = guess.category_id;
     months.forEach((m, k) => {
       const v = row.vals[k];
       if (!v) return;
@@ -486,7 +515,7 @@ export function buildMonthlyItems(grid, opts) {
         line: row.line,
         date: dateFor(m), dateRaw: '', type: row.type,
         amount: v.error ? null : v.value, note,
-        category_id: cat.category_id, catSource: cat.source, errors, monthTotal: true,
+        category_id: cat.category_id, catSource: cat.source, catGuess: guess.category_id, errors, monthTotal: true,
       });
     });
   }
@@ -529,8 +558,15 @@ export function markDuplicates(items, existing) {
 // สถานะของรายการ: error = ต้องแก้ก่อน / dup = อาจซ้ำ / ok
 export function statusOf(it) {
   if (it.errors && it.errors.length) return 'error';
+  if (it.future) return 'future';
   if (it.dupOf || it.dupInFile || it.dupMonth) return 'dup';
   return 'ok';
+}
+
+// รายการในอนาคต (มักเป็นแผนล่วงหน้า): รายวัน = หลังวันนี้ / ยอดรวมทั้งเดือน = เดือนหลังเดือนนี้
+export function markFuture(items, todayIso) {
+  const month = todayIso.slice(0, 7);
+  return items.map((it) => ({ ...it, future: !!it.date && (it.monthTotal ? it.date.slice(0, 7) > month : it.date > todayIso) }));
 }
 
 // เดือนที่อาจนับซ้ำระหว่างแท็บรายวันกับแท็บสรุปรายเดือน
@@ -554,12 +590,13 @@ export function markMonthConflicts(items, conflicts) {
 // ---------- หลายแท็บ / หลายชีต ----------
 
 // สรุปแท็บ 1 แท็บ: kind = empty | monthly | rows | other, label สำหรับช่องเลือก, months = เดือนที่มีข้อมูล
-export function sheetSummary(grid, now = new Date()) {
+export function sheetSummary(grid, now = new Date(), name = '') {
   const g = grid || [];
   if (!g.length || g.every((r) => r.every((v) => str(v) === ''))) return { kind: 'empty', label: 'ว่าง', months: [] };
   const d = detectMonthly(g);
   if (d) {
-    const months = d.months.map((m) => `${m.year || defaultYearFor(m.month, now)}-${pad(m.month)}`);
+    const ny = yearFromName(name);
+    const months = d.months.map((m) => `${m.year || ny || defaultYearFor(m.month, now)}-${pad(m.month)}`);
     return { kind: 'monthly', label: `สรุปรายเดือน ${d.months.length} เดือน`, months: [...new Set(months)].sort() };
   }
   const h = findHeaderRow(g);
