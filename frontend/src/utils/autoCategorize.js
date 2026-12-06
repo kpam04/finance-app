@@ -82,7 +82,7 @@ const CATEGORY_RULES = [
     category: 'ช้อปปิ้ง',
     type: 'expense',
     keywords: [
-      'เสื้อผ้า', 'รองเท้า', 'กระเป๋า', 'shopee', 'lazada', 'zara', 'uniqlo', 'ของใช้',
+      'เสื้อผ้า', 'รองเท้า', 'กระเป๋า', 'shopee', 'shoppee', 'ช้อปปี้', 'lazada', 'zara', 'uniqlo', 'ของใช้',
       'ช้อปปิ้ง', 'shopping', 'เครื่องสำอาง', 'หูฟัง', 'เคส', 'สั่งของ',
     ],
   },
@@ -101,7 +101,7 @@ const CATEGORY_RULES = [
     category: 'บริการสมาชิก',
     type: 'expense',
     keywords: [
-      'netflix', 'spotify', 'youtube', 'disney', 'hbo', 'prime video', 'icloud', 'google one', 'chatgpt',
+      'netflix', 'spotify', 'youtube', 'ยูทูป', 'disney', 'hbo', 'prime video', 'icloud', 'google one', 'chatgpt',
       'canva', 'adobe', 'office 365', 'microsoft 365', 'apple music', 'apple one', 'vpn', 'สตรีมมิ่ง',
       'ค่าสมาชิก', 'สมาชิกรายเดือน', 'สมาชิกรายปี', 'subscription', 'membership',
     ],

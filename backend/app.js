@@ -49,6 +49,8 @@ function createApp({ env = process.env, mount } = {}) {
   app.use('/api/ai/parse-receipt', express.json({ limit: '3mb' }));
   // ติดต่อเรา / คำร้อง: แนบรูปได้ไม่เกิน 3 รูป (หน้าเว็บย่อให้ราว 500KB ต่อรูป)
   app.use(['/api/support', '/api/admin/tickets'], express.json({ limit: '3mb' }));
+  // นำเข้ารายการ: ครั้งละไม่เกิน 500 รายการ (บันทึกช่วยจำภาษาไทยยาวได้ถึง 200 ตัวอักษร)
+  app.use('/api/transactions/import', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   // ---------- ตรวจสุขภาพ (ไม่นับเข้าตัวจำกัดอัตรา ใช้กับ Render health check) ----------
@@ -68,6 +70,7 @@ function createApp({ env = process.env, mount } = {}) {
   // ---------- เส้นทาง API ----------
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/categories', require('./routes/categories'));
+  app.use('/api/transactions/import', require('./routes/importTx')); // ต้องมาก่อน /api/transactions (กันชนกับ /:id)
   app.use('/api/transactions', require('./routes/transactions'));
   app.use('/api/dashboard', require('./routes/dashboard'));
   app.use('/api/budgets', require('./routes/budgets'));

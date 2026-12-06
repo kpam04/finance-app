@@ -172,6 +172,11 @@ export const api = {
   getTransactions: (params) => request('/transactions', { params }),
   getTypicalAmounts: () => request('/transactions/typical'), // ค่าปกติต่อรายการของแต่ละหมวด (เตือนยอดสูงผิดปกติ)
   exportTransactionsCsv: (params) => download('/transactions/export', params), // params: ตัวกรองเดียวกับ getTransactions (ไม่ส่ง page/limit)
+  // นำเข้ารายการ: ข้อมูลประกอบ (params: { start, end } = รายการเดิมไว้ตรวจซ้ำ / { history: 1 } = รายละเอียดที่เคยบันทึก), ดึงชีตจากลิงก์, บันทึกทั้งชุด, ยกเลิกทั้งชุด
+  importContext: (params) => request('/transactions/import/context', { params }),
+  importSheet: (url) => request('/transactions/import/sheet', { method: 'POST', body: { url } }),
+  importTransactions: (data) => request('/transactions/import', { method: 'POST', body: data }),
+  undoImport: (batchId) => request(`/transactions/import/${batchId}`, { method: 'DELETE' }),
   createTransaction: (data) => request('/transactions', { method: 'POST', body: data }),
   updateTransaction: (id, data) => request(`/transactions/${id}`, { method: 'PUT', body: data }),
   deleteTransaction: (id) => request(`/transactions/${id}`, { method: 'DELETE' }),

@@ -14,6 +14,11 @@ import SoftSelect from '../components/SoftSelect.jsx';
 import UnusualHint, { useUnusual, resetTypical } from '../components/UnusualHint.jsx';
 import { IconList, IconFilter, IconDownload } from '../components/PlanIcons.jsx';
 
+// ไอคอนนำเข้า (ลูกศรขึ้นจากถาด)
+const IconUpload = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
+);
+
 // คืนค่าวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD
 const today = () => {
   const d = new Date();
@@ -86,6 +91,7 @@ const txCss = `
 .tx-list-head { margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .tx-export { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .tx-export svg { color: var(--primary-dark, #74896F); }
+.tx-head-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .tx-list-head h3 { margin: 0; font-size: 17px; }
 .tx-filter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #4b5563; }
 .tx-clear { padding: 0; border: none; background: none; font: inherit; font-size: 13px; font-weight: 400; color: var(--primary-dark, #74896F); text-decoration: underline; cursor: pointer; }
@@ -584,7 +590,19 @@ export default function Transactions() {
           <InfoTitle title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><IconList size={18} style={{ color: 'var(--primary-dark, #74896F)' }} />รายการที่บันทึกแล้ว</span>} label="คำอธิบายส่วนนี้" popId="tx-info-pop">
             <p>ใช้ตัวกรองเพื่อค้นหาเท่านั้น ไม่ได้ใช้เพิ่มรายการ ถ้าจะเพิ่มรายการใช้กล่อง “เพิ่มรายการใหม่” ด้านบน</p>
             <p>ปุ่ม “ส่งออก CSV” ดาวน์โหลดรายการเป็นไฟล์ที่เปิดด้วย Excel ได้ เลือกได้ทั้งช่วงเดือน ทั้งหมด หรือตามตัวกรองที่เลือกอยู่</p>
+            <p>ปุ่ม “นำเข้า” เพิ่มรายการทีละหลายรายการจากไฟล์ CSV / Excel, ข้อมูลที่คัดลอกจาก Google Sheets หรือลิงก์ชีต ตรวจได้ก่อนบันทึก</p>
           </InfoTitle>
+          <div className="tx-head-btns">
+          <button
+            type="button"
+            className="btn btn-sm btn-light tx-export"
+            data-tx-import
+            onClick={() => navigate('/transactions/import')}
+            title="นำเข้ารายการจากไฟล์ CSV / Excel หรือ Google Sheets"
+          >
+            <IconUpload size={16} />
+            <span>นำเข้า</span>
+          </button>
           <button
             type="button"
             className="btn btn-sm btn-light tx-export"
@@ -595,6 +613,7 @@ export default function Transactions() {
             <IconDownload size={16} />
             <span>ส่งออก CSV</span>
           </button>
+          </div>
         </div>
 
         {/* ตัวกรองรายการ (มีป้ายชื่อทุกช่อง) */}

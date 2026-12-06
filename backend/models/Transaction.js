@@ -19,11 +19,15 @@ const schema = new mongoose.Schema({
   ai_event:  { type: mongoose.Schema.Types.ObjectId, ref: 'AiEvent', default: null }, // รายการที่บันทึกจากการ์ดยืนยัน AI/กฎ (ใช้นับ "แก้ทีหลัง" เท่านั้น ไม่มีผลกับการคำนวณ)
   // ตรวจยอดผิดปกติตอนบันทึก (เก็บไว้ทำสถิติ): warned = บันทึกตอนมีคำเตือน / corrected = เคยขึ้นคำเตือนแล้วผู้ใช้แก้ยอดจนหาย
   unusual: { type: String, enum: ['warned', 'corrected'], default: null },
+  // นำเข้าจากไฟล์ (ใช้ยกเลิกทั้งชุดภายใน 24 ชม.) / month_total = ยอดรวมทั้งเดือนจากตารางสรุปรายเดือน (ไม่นับในการวิเคราะห์รายวัน)
+  import_batch: { type: mongoose.Schema.Types.ObjectId, ref: 'ImportBatch', default: null },
+  month_total:  { type: Boolean, default: false },
 }, { timestamps: true });
 
 schema.index({ user: 1, date: -1 });
 schema.index({ user: 1, type: 1 });
 schema.index({ user: 1, goal: 1 });
+schema.index({ import_batch: 1 }, { partialFilterExpression: { import_batch: { $type: 'objectId' } } });
 
 // กันสร้างรายการซ้ำจากกฎเดียวกันในวันเดียวกัน (ใช้กับ cron / การรันซ้ำ)
 schema.index(

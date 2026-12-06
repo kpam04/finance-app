@@ -10,6 +10,7 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import Transactions from './pages/Transactions.jsx';
+import ImportTransactions from './pages/ImportTransactions.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Budgets from './pages/Budgets.jsx';
 import Plan from './pages/Plan.jsx';
@@ -58,6 +59,7 @@ export default function App() {
       >
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/transactions" element={<Transactions />} />
+        <Route path="/transactions/import" element={<ImportTransactions />} />
         {/* หน้าหมวดหมู่เดิมถูกยกเลิก: จัดการหมวดที่โปรไฟล์ > หมวดหมู่ของฉัน (ลิงก์เก่าพาไปที่นั่น) */}
         <Route path="/categories" element={<Navigate to="/profile" replace />} />
         <Route path="/budgets" element={<Budgets />} />
