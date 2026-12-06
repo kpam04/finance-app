@@ -106,6 +106,9 @@ export default function NotificationBell() {
     } else if (n.kind === 'spike') {
       setOpen(false);
       navigate('/plan?tab=overview');
+    } else if (n.kind === 'support' && n.link) {
+      setOpen(false);
+      navigate(n.link);
     } else if (n.kind === 'account') {
       setOpen(false);
       navigate('/profile');

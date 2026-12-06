@@ -15,15 +15,25 @@ import Budgets from './pages/Budgets.jsx';
 import Plan from './pages/Plan.jsx';
 import Recurring from './pages/Recurring.jsx';
 import Profile from './pages/Profile.jsx';
+import Contact from './pages/Contact.jsx';
+import ContactTicket from './pages/ContactTicket.jsx';
 
 // หน้าจัดการระบบ (เจ้าของ/แอดมิน)
 import AdminRoute, { isAdminRole } from './components/AdminRoute.jsx';
 import AdminLayout from './components/AdminLayout.jsx';
 import AdminOverview from './pages/admin/AdminOverview.jsx';
 import AdminUsers from './pages/admin/AdminUsers.jsx';
+import AdminTickets from './pages/admin/AdminTickets.jsx';
+import AdminTicket from './pages/admin/AdminTicket.jsx';
 
 // หน้าแรก / ลิงก์ที่ไม่มีอยู่: เจ้าของ/แอดมินไปหน้าจัดการระบบ คนอื่นไปแดชบอร์ด (ยังไม่เข้าสู่ระบบ -> แดชบอร์ดจะพาไปหน้าเข้าสู่ระบบเอง)
 // ลิงก์ตรงฝั่งการเงิน เช่น /dashboard /transactions ยังเข้าได้ตามปกติ
+// ติดต่อเรา: เจ้าของ/แอดมินเป็นผู้รับคำร้อง จึงไม่มีหน้านี้ (พาไปหน้าคำร้องฝั่งแอดมินแทน)
+function UserOnly({ children }) {
+  const { user } = useAuth();
+  return isAdminRole(user) ? <Navigate to="/admin/tickets" replace /> : children;
+}
+
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <div className="center-msg">กำลังโหลด...</div>;
@@ -54,6 +64,9 @@ export default function App() {
         <Route path="/plan" element={<Plan />} />
         <Route path="/recurring" element={<Recurring />} />
         <Route path="/profile" element={<Profile />} />
+        {/* ติดต่อเรา: ส่งเรื่องถึงผู้ดูแลระบบ + คุยต่อในเรื่องเดิม */}
+        <Route path="/contact" element={<UserOnly><Contact /></UserOnly>} />
+        <Route path="/contact/:id" element={<UserOnly><ContactTicket /></UserOnly>} />
 
       </Route>
 
@@ -67,6 +80,8 @@ export default function App() {
       >
         <Route path="/admin" element={<AdminOverview />} />
         <Route path="/admin/users" element={<AdminUsers />} />
+        <Route path="/admin/tickets" element={<AdminTickets />} />
+        <Route path="/admin/tickets/:id" element={<AdminTicket />} />
         {/* โปรไฟล์ของฉันในโหมดจัดการระบบ: หน้าเดียวกับฝั่งการเงิน แค่อยู่ในกรอบแอดมิน (ไม่ต้องสลับโหมด) */}
         <Route path="/admin/profile" element={<Profile />} />
       </Route>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { IconChat } from '../components/PlanIcons.jsx';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PrivacyModal from '../components/PrivacyModal.jsx';
@@ -192,6 +193,9 @@ export default function Profile() {
             <button type="button" className="pf-btn" data-change-password aria-label="เปลี่ยนรหัสผ่าน" title="เปลี่ยนรหัสผ่าน" onClick={() => { setNotice(''); setShowPassword(true); }}>
               <IconLock /><span>เปลี่ยนรหัสผ่าน</span>
             </button>
+            {!isStaff && <Link to="/contact" className="pf-btn" data-profile-contact aria-label="ติดต่อเรา" title="ติดต่อผู้ดูแลระบบ" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <IconChat size={16} /><span>ติดต่อเรา</span>
+            </Link>}
           </div>
         </div>
 

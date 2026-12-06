@@ -11,6 +11,8 @@ const PlanAdvice = require('../models/PlanAdvice');
 const RecurringDismiss = require('../models/RecurringDismiss');
 const Installment = require('../models/Installment');
 const UsernameRequest = require('../models/UsernameRequest');
+const Ticket = require('../models/Ticket');
+const TicketMessage = require('../models/TicketMessage');
 
 // ลบข้อมูลทั้งหมดของผู้ใช้ แล้วลบบัญชีเป็นขั้นสุดท้าย (ถ้าขัดข้องกลางทาง สั่งซ้ำได้)
 // ใช้ร่วมกันระหว่าง "ผู้ใช้ลบบัญชีตัวเอง" และ "admin ลบบัญชี" ส่วนที่เพิ่มในอนาคต (เช่น เรื่องร้องเรียน) ให้เพิ่มที่นี่ที่เดียว
@@ -27,6 +29,9 @@ async function deleteUserData(userId) {
   await RecurringDismiss.deleteMany({ user: userId });
   await Installment.deleteMany({ user: userId });
   await UsernameRequest.deleteMany({ user: userId });
+  const tickets = await Ticket.find({ user: userId }).select('_id').lean(); // คำร้อง (ติดต่อเรา) + ข้อความและรูปที่แนบ
+  await TicketMessage.deleteMany({ ticket: { $in: tickets.map((t) => t._id) } });
+  await Ticket.deleteMany({ user: userId });
   await User.deleteOne({ _id: userId });
 }
 

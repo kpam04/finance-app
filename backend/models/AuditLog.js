@@ -6,6 +6,7 @@ const ACTIONS = [
   'promote_admin', 'demote_admin', 'owner_created',
   'username_approve', 'username_reject',
   'owner_password_reset',
+  'ticket_status', 'ticket_category',
 ];
 
 const schema = new mongoose.Schema({

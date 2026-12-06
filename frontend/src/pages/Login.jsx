@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { CONTACT_EMAIL } from '../config.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import SessionNotice from '../components/SessionNotice.jsx';
 
@@ -141,7 +142,21 @@ export default function Login() {
         <p className="muted">
           ยังไม่มีบัญชี? <Link to="/register">สมัครสมาชิก</Link>
         </p>
+        <ContactAdmin />
       </form>
     </div>
+  );
+}
+
+// เข้าสู่ระบบไม่ได้ (ลืมรหัสผ่าน / บัญชีถูกระงับ): แสดงอีเมลติดต่อผู้ดูแลระบบ (ยังไม่มีระบบลืมรหัสผ่านทางอีเมล)
+function ContactAdmin() {
+  const [open, setOpen] = useState(false);
+  return (
+    <p className="muted" style={{ marginTop: 4, fontSize: 13 }} data-contact-admin>
+      เข้าสู่ระบบไม่ได้?{' '}
+      {open ? <>ติดต่อผู้ดูแลระบบที่ <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></> : (
+        <button type="button" onClick={() => setOpen(true)} style={{ padding: 0, border: 0, background: 'none', color: 'var(--primary-dark, #74896F)', font: 'inherit', textDecoration: 'underline', cursor: 'pointer' }} data-contact-admin-btn>ติดต่อผู้ดูแล</button>
+      )}
+    </p>
   );
 }

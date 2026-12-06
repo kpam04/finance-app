@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api.js';
-import { IconUser, IconActivity, IconUserPlus, IconAt, IconShield, IconChevronRight, IconHome, IconChart } from '../../components/PlanIcons.jsx';
+import { IconUser, IconActivity, IconUserPlus, IconAt, IconShield, IconChevronRight, IconHome, IconChart, IconInbox } from '../../components/PlanIcons.jsx';
 import { activityText, monthLabel, relTime } from '../../utils/adminFormat.js';
 import { AdminHead } from './adminUi.jsx';
 
@@ -9,7 +9,7 @@ import { AdminHead } from './adminUi.jsx';
 //  การ์ด 4 ใบ + กราฟผู้สมัครรายเดือน (12 เดือน) + กิจกรรมล่าสุด
 //  การ์ด "คำร้อง" และกล่อง "ประกาศ" จะเพิ่มในรอบ 2 และ 3
 const css = `
-.ao-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.ao-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
 .ao-k { display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); color: inherit; text-decoration: none; min-width: 0; }
 .ao-kt { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: #6b6358; }
 .ao-ki { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 36px; height: 36px; border-radius: 11px; background: #F1EDE5; color: var(--primary-dark, #74896F); }
@@ -49,11 +49,12 @@ a.ao-k.hl:hover { border-color: #DCC2AA; }
 .tone-gold { background: #F3EEDC; color: #8B6914; }
 .tone-purple { background: #EEEAF2; color: #76658A; }
 .tone-gray { background: #F1EDE5; color: #8A8177; }
+@media (max-width: 1200px) { .ao-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1024px) { .ao-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ao-grid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .ao-cards { grid-template-columns: 1fr; } .ao-bars, .ao-bls { gap: 4px; } .ao-bls span { font-size: 10px; } }
 `;
 
-const ICON = { signup: IconUserPlus, suspend: IconShield, unsuspend: IconShield, username_approve: IconAt, username_reject: IconAt };
+const ICON = { signup: IconUserPlus, suspend: IconShield, unsuspend: IconShield, username_approve: IconAt, username_reject: IconAt, ticket_status: IconInbox, ticket_category: IconInbox };
 
 export default function AdminOverview() {
   const [data, setData] = useState(null);
@@ -111,6 +112,11 @@ export default function AdminOverview() {
           <div className="ao-kt"><span className="ao-ki"><IconAt size={18} /></span>คำขอเปลี่ยนชื่อผู้ใช้</div>
           <div className="ao-kv">{pend}<small>{pend ? 'รออนุมัติ' : 'คำขอ'}</small></div>
           {pend ? <span className="ao-go">ดูคำขอ <IconChevronRight size={14} /></span> : <div className="ao-ks">ไม่มีคำขอที่รออยู่</div>}
+        </Link>
+        <Link to="/admin/tickets" className={`ao-k${data.open_tickets ? ' hl' : ''}`} data-card="tickets">
+          <div className="ao-kt"><span className="ao-ki"><IconInbox size={18} /></span>คำร้องที่ยังไม่จัดการ</div>
+          <div className="ao-kv">{data.open_tickets || 0}<small>เรื่อง</small></div>
+          {data.open_tickets ? <span className="ao-go">ดูคำร้อง <IconChevronRight size={14} /></span> : <div className="ao-ks">ไม่มีเรื่องที่รออยู่</div>}
         </Link>
       </div>
 

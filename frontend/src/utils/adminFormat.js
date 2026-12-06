@@ -45,6 +45,8 @@ export const ACTIVITY = {
   demote_admin: { label: 'ยกเลิกสิทธิ์ผู้ดูแลระบบ', tone: 'purple' },
   owner_created: { label: 'ตั้งเจ้าของระบบ', tone: 'purple' },
   owner_password_reset: { label: 'รีเซ็ตรหัสผ่านเจ้าของระบบ', tone: 'purple' },
+  ticket_status: { label: 'เปลี่ยนสถานะคำร้อง', tone: 'gray' },
+  ticket_category: { label: 'แก้หมวดปัญหาของคำร้อง', tone: 'gray' },
 };
 
 export function activityText(a) {

@@ -30,6 +30,7 @@ router.get('/', async (req, res) => {
           is_read: n.isRead ? 1 : 0,
           created_at: n.createdAt,
           kind: n.kind || 'level',
+          link: n.link || null,
           level: n.level || null,
           budget_id: n.budget || null,
           period_month: b ? b.month : null,

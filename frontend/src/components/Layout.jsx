@@ -1,15 +1,20 @@
 
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import NotificationBell from './NotificationBell.jsx';
 import Avatar from './Avatar.jsx';
-import { IconWallet, IconUser, IconLogout, IconChevronDown, IconGear } from './PlanIcons.jsx';
+import { IconWallet, IconUser, IconLogout, IconChevronDown, IconGear, IconChat } from './PlanIcons.jsx';
+import { rememberPage } from '../utils/supportFormat.js';
 import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
 import PolicyGate from './PolicyGate.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // จำหน้าล่าสุดไว้แนบเป็นข้อมูลประกอบเมื่อผู้ใช้แจ้งปัญหาในหน้าติดต่อเรา
+  useEffect(() => { rememberPage(location.pathname); }, [location.pathname]);
 
   // ออกจากระบบและกลับไปหน้า Login
   const handleLogout = () => {
@@ -98,6 +103,21 @@ export default function Layout() {
                 <span><IconUser size={16} /></span>
                 โปรไฟล์ของฉัน
               </NavLink>
+
+              {/* ติดต่อเรา: เฉพาะผู้ใช้ทั่วไป (เจ้าของ/แอดมินเป็นผู้รับคำร้อง) */}
+              {!(user && (user.role === 'admin' || user.role === 'owner')) && (
+              <NavLink
+                to="/contact"
+                className="profile-dropdown-item"
+                data-nav-contact
+                onClick={(e) => {
+                  e.currentTarget.closest('details').open = false;
+                }}
+              >
+                <span><IconChat size={16} /></span>
+                ติดต่อเรา
+              </NavLink>
+              )}
 
               {/* จอมือถือ: สลับไปหน้าจัดการระบบจากเมนูนี้ (จอใหญ่ใช้ปุ่มสลับบนแถบด้านบน) */}
               {user && (user.role === 'admin' || user.role === 'owner') && (

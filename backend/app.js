@@ -47,6 +47,8 @@ function createApp({ env = process.env, mount } = {}) {
 
   // รูปใบเสร็จที่ย่อแล้ว (ราว 0.3-1.8MB) ใหญ่กว่าข้อมูลปกติ จึงเปิดเพดานเฉพาะเส้นทางนี้ ต้องมาก่อนตัวอ่านข้อมูลทั่วไป ส่วนเส้นทางอื่นยังจำกัด 100KB
   app.use('/api/ai/parse-receipt', express.json({ limit: '3mb' }));
+  // ติดต่อเรา / คำร้อง: แนบรูปได้ไม่เกิน 3 รูป (หน้าเว็บย่อให้ราว 500KB ต่อรูป)
+  app.use(['/api/support', '/api/admin/tickets'], express.json({ limit: '3mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   // ---------- ตรวจสุขภาพ (ไม่นับเข้าตัวจำกัดอัตรา ใช้กับ Render health check) ----------
@@ -75,6 +77,7 @@ function createApp({ env = process.env, mount } = {}) {
   app.use('/api/ai', require('./routes/ai'));
   app.use('/api/plan', require('./routes/plan'));
   app.use('/api/installments', require('./routes/installments'));
+  app.use('/api/support', require('./routes/support'));
   if (typeof mount === 'function') mount(app); // ใช้ในชุดทดสอบเท่านั้น
 
   // ---------- เสิร์ฟหน้าเว็บที่ build แล้ว (frontend/dist) ----------

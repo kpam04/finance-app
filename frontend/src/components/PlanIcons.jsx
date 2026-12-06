@@ -51,6 +51,15 @@ export const IconActivity = (p) => (<Svg {...p}><path d="M3 12h4l3-8 4 16 3-8h4"
 export const IconShield = (p) => (<Svg {...p}><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /></Svg>);
 export const IconSearch = (p) => (<Svg {...p}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></Svg>);
 export const IconClose = (p) => (<Svg {...p}><path d="M6 6l12 12M18 6 6 18" /></Svg>);
+// ไอคอนหน้าติดต่อเรา / คำร้อง
+export const IconChat = (p) => (<Svg {...p}><path d="M4 5h16v11H9l-5 4z" /></Svg>);
+export const IconSend = (p) => (<Svg {...p}><path d="M4 12l16-8-6 16-3-7z" /></Svg>);
+export const IconBug = (p) => (<Svg {...p}><rect x="8" y="7" width="8" height="12" rx="4" /><path d="M12 7V4M4 13h4M16 13h4M5 8l3 2M19 8l-3 2M5 18l3-2M19 18l-3-2" /></Svg>);
+export const IconMore = (p) => (<Svg {...p}><circle cx="6" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18" cy="12" r="1.3" /></Svg>);
+export const IconBack = (p) => (<Svg {...p}><path d="M15 6l-6 6 6 6" /></Svg>);
+export const IconInbox = (p) => (<Svg {...p}><path d="M4 13l2.5-7h11L20 13v6H4z" /><path d="M4 13h5l1 2h4l1-2h5" /></Svg>);
+export const IconCheck = (p) => (<Svg {...p}><path d="M5 12l5 5 9-10" /></Svg>);
+export const IconInfo = (p) => (<Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></Svg>);
 export const IconChevronRight = (p) => (<Svg {...p}><path d="M9 6l6 6-6 6" /></Svg>);
 
 export function AdviceIcon({ tag, size = 18 }) {

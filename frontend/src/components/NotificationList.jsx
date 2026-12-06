@@ -1,4 +1,4 @@
-import { IconDot, IconTrendUp, IconCard, IconRepeat, IconUser } from './PlanIcons.jsx';
+import { IconDot, IconTrendUp, IconCard, IconRepeat, IconUser, IconChat } from './PlanIcons.jsx';
 const fmtTime = (s) => {
   const d = new Date(s);
   return Number.isNaN(d.getTime())
@@ -23,6 +23,8 @@ const SPIKE = { icon: <IconTrendUp size={15} style={{ color: '#B98A2E' }} />, la
 const PACE = { icon: <IconDot color="#EE8A3C" size={11} />, label: 'ใช้เร็วกว่าแผน' };
 // เรื่องบัญชี เช่น ผลคำขอเปลี่ยนชื่อผู้ใช้ (kind = account) กดแล้วไปหน้าโปรไฟล์
 const ACCOUNT = { icon: <IconUser size={15} style={{ color: '#74896F' }} />, label: 'บัญชีผู้ใช้' };
+// คำร้อง (ติดต่อเรา): ผู้ดูแลตอบ / เปลี่ยนสถานะ (kind = support) กดแล้วไปหน้าเรื่องนั้น
+const SUPPORT = { icon: <IconChat size={15} style={{ color: '#74896F' }} />, label: 'ติดต่อเรา' };
 const RECURRING = { icon: <IconRepeat size={15} style={{ color: '#74896F' }} />, label: 'ชวนตั้งรายการประจำ' };
 
 // รายการแจ้งเตือน (ใช้ในกระดิ่ง)
@@ -37,12 +39,12 @@ export default function NotificationList({ items, onRead, onSelect, emptyText = 
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {items.map((n) => {
         const unread = !n.is_read;
-        const lv = n.kind === 'forecast' ? FORECAST : n.kind === 'installment' ? INSTALLMENT : n.kind === 'recurring' ? RECURRING : n.kind === 'spike' ? SPIKE : n.kind === 'pace' ? PACE : n.kind === 'account' ? ACCOUNT : LEVEL[n.level];
+        const lv = n.kind === 'forecast' ? FORECAST : n.kind === 'installment' ? INSTALLMENT : n.kind === 'recurring' ? RECURRING : n.kind === 'spike' ? SPIKE : n.kind === 'pace' ? PACE : n.kind === 'account' ? ACCOUNT : n.kind === 'support' ? SUPPORT : LEVEL[n.level];
         // เปิดหน้างบประมาณของเดือนนั้นได้เมื่อยังมีงบอยู่ (งบถูกลบแล้ว = ไม่มีเดือน/ปี)
-        const canOpen = !!(onSelect && ((n.period_month && n.period_year) || n.kind === 'installment' || n.kind === 'recurring' || n.kind === 'spike' || n.kind === 'account'));
+        const canOpen = !!(onSelect && ((n.period_month && n.period_year) || n.kind === 'installment' || n.kind === 'recurring' || n.kind === 'spike' || n.kind === 'account' || (n.kind === 'support' && n.link)));
         const clickable = canOpen || unread;
         const title = canOpen
-          ? (n.kind === 'installment' ? 'คลิกเพื่อดูรายการผ่อน' : n.kind === 'recurring' ? 'คลิกเพื่อไปหน้ารายการประจำ' : n.kind === 'spike' ? 'คลิกเพื่อดูการวิเคราะห์' : n.kind === 'account' ? 'คลิกเพื่อไปหน้าโปรไฟล์' : 'คลิกเพื่อดูงบประมาณของเดือนนั้น')
+          ? (n.kind === 'installment' ? 'คลิกเพื่อดูรายการผ่อน' : n.kind === 'recurring' ? 'คลิกเพื่อไปหน้ารายการประจำ' : n.kind === 'spike' ? 'คลิกเพื่อดูการวิเคราะห์' : n.kind === 'account' ? 'คลิกเพื่อไปหน้าโปรไฟล์' : n.kind === 'support' ? 'คลิกเพื่อเปิดเรื่องนี้' : 'คลิกเพื่อดูงบประมาณของเดือนนั้น')
           : unread
             ? 'คลิกเพื่อทำเครื่องหมายว่าอ่านแล้ว'
             : '';

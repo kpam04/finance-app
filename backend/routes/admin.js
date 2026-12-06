@@ -6,6 +6,9 @@ const AuditLog = require('../models/AuditLog');
 const JobRun = require('../models/JobRun');
 const Notification = require('../models/Notification');
 const UsernameRequest = require('../models/UsernameRequest');
+const Ticket = require('../models/Ticket');
+const TicketMessage = require('../models/TicketMessage');
+const support = require('../services/support');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const { recordAudit, maskEmail } = require('../services/audit');
@@ -113,13 +116,15 @@ router.get('/overview', wrap(async (req, res) => {
 
   const isOwner = req.userRole === 'owner';
   const auditQ = isOwner ? {} : { action: { $nin: ROLE_ACTIONS } };
-  const [total, suspended, active7, pendingNames, newest, audits] = await Promise.all([
+  await support.housekeep();
+  const [total, suspended, active7, pendingNames, newest, audits, openTickets] = await Promise.all([
     User.countDocuments({}),
     User.countDocuments({ status: 'suspended' }),
     User.countDocuments({ lastActiveAt: { $gte: new Date(now - 7 * DAY_MS) } }),
     UsernameRequest.countDocuments({ status: 'pending' }),
     User.find({}).select('username createdAt').sort({ createdAt: -1 }).limit(8).lean(),
     AuditLog.find(auditQ).sort({ createdAt: -1 }).limit(8).lean(),
+    Ticket.countDocuments({ status: { $in: support.OPEN_STATUSES } }),
   ]);
   const recent = [
     ...newest.map((u) => ({ kind: 'signup', username: u.username || null, at: u.createdAt })),
@@ -136,6 +141,7 @@ router.get('/overview', wrap(async (req, res) => {
       new_this_month: counts[thisMonth] || 0,
       new_last_month: counts[lastMonth] || 0,
       pending_username_requests: pendingNames,
+      open_tickets: openTickets, // คำร้องที่ยังไม่จัดการ (รอตรวจสอบ + กำลังดำเนินการ)
       signups_monthly: months.map((k) => ({ month: k, count: counts[k] })),
       recent,
     },
@@ -384,6 +390,140 @@ router.get('/jobs', wrap(async (req, res) => {
       ok: r.ok !== false,
     })),
   });
+}));
+
+// ---------- คำร้อง (ติดต่อเรา) ----------
+// แอดมินเห็นเฉพาะข้อความในเรื่อง ชื่อ และอีเมลแบบปิดบางส่วน ไม่มีข้อมูลการเงินของผู้ใช้
+const TICKET_FILTERS = { open: { $in: ['pending', 'in_progress', 'resolved'] }, pending: 'pending', in_progress: 'in_progress', resolved: 'resolved', closed: 'closed' };
+const ticketRow = (t) => ({
+  ticket_id: t._id,
+  type: t.type,
+  subject: t.subject,
+  status: t.status,
+  category: t.category || null,
+  ai_category: t.aiCategory || null,
+  category_by: t.categoryBy || '',
+  user_name: t.user ? [t.user.firstName, t.user.lastName].filter(Boolean).join(' ') : '(ลบบัญชีแล้ว)',
+  user_email: t.user ? maskEmail(t.user.email) : '',
+  created_at: t.createdAt,
+  updated_at: t.updatedAt,
+  // ผู้ใช้ส่งข้อความที่แอดมินยังไม่ได้เปิดดู
+  unread: !!(t.lastUserMsgAt && (!t.adminSeenAt || t.lastUserMsgAt > t.adminSeenAt)),
+});
+
+router.get('/tickets', wrap(async (req, res) => {
+  await support.housekeep();
+  const key = TICKET_FILTERS[req.query.status] ? req.query.status : 'open';
+  const q = { status: TICKET_FILTERS[key] };
+  if (req.query.category === 'none') q.category = null;
+  else if (support.CATEGORY_TH[req.query.category]) q.category = req.query.category;
+  const page = pageOf(req.query);
+  const [total, rows, counts] = await Promise.all([
+    Ticket.countDocuments(q),
+    Ticket.find(q).sort({ updatedAt: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).populate('user', 'email firstName lastName').lean(),
+    Ticket.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+  ]);
+  const c = Object.fromEntries(counts.map((x) => [x._id, x.n]));
+  res.json({
+    success: true,
+    data: rows.map(ticketRow),
+    counts: { open: (c.pending || 0) + (c.in_progress || 0) + (c.resolved || 0), pending: c.pending || 0, in_progress: c.in_progress || 0, resolved: c.resolved || 0, closed: c.closed || 0 },
+    pagination: { page, limit: PAGE_SIZE, total },
+  });
+}));
+
+async function loadTicket(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) { fail(res, 404, 'ไม่พบคำร้อง'); return null; }
+  const t = await Ticket.findById(req.params.id).populate('user', 'email firstName lastName');
+  if (!t) { fail(res, 404, 'ไม่พบคำร้อง'); return null; }
+  return t;
+}
+
+router.get('/tickets/:id', wrap(async (req, res) => {
+  await support.housekeep();
+  const t = await loadTicket(req, res);
+  if (!t) return;
+  const msgs = await TicketMessage.find({ ticket: t._id }).sort({ createdAt: 1 }).lean();
+  await Ticket.updateOne({ _id: t._id }, { $set: { adminSeenAt: new Date() } }, { timestamps: false });
+  const firstReplyMin = t.firstReplyAt ? Math.round((t.firstReplyAt - t.createdAt) / 60000) : null;
+  res.json({
+    success: true,
+    data: {
+      ...ticketRow(t.toObject()),
+      context: t.context || {},
+      first_reply_minutes: firstReplyMin,
+      resolved_at: t.resolvedAt,
+      closed_at: t.closedAt,
+      closed_by: t.closedBy || '',
+      images_purged: !!t.imagesPurged,
+      messages: msgs.map((m) => ({ message_id: m._id, author: m.author, body: m.body, images: m.images || [], event: m.event && m.event.to ? m.event : null, created_at: m.createdAt })),
+    },
+  });
+}));
+
+const notifyUser = (t, message) => Notification.create({ user: t.user._id || t.user, kind: 'support', link: `/contact/${t._id}`, message }).catch(() => {});
+
+router.post('/tickets/:id/messages', wrap(async (req, res) => {
+  const t = await loadTicket(req, res);
+  if (!t) return;
+  if (t.status === 'closed') return fail(res, 409, 'เรื่องนี้ปิดแล้ว');
+  let body;
+  let images;
+  try {
+    body = support.checkText(req.body.body, { field: 'body', label: 'ข้อความ', max: support.MAX_BODY });
+    images = support.checkImages(req.body.images);
+  } catch (e) {
+    if (e instanceof support.SupportError) return fail(res, e.status, e.message, { field: e.field });
+    throw e;
+  }
+  const now = new Date();
+  await TicketMessage.create({ ticket: t._id, author: 'admin', authorUser: req.userId, body, images });
+  const set = { lastAdminMsgAt: now, adminSeenAt: now };
+  if (!t.firstReplyAt) set.firstReplyAt = now;
+  // ตอบครั้งแรกขณะยังรอตรวจสอบ = เริ่มดำเนินการ
+  if (t.status === 'pending') {
+    set.status = 'in_progress';
+    await TicketMessage.create({ ticket: t._id, author: 'system', event: { from: 'pending', to: 'in_progress' }, body: '' });
+  }
+  await Ticket.updateOne({ _id: t._id }, { $set: set });
+  await notifyUser(t, `ผู้ดูแลตอบคำร้อง "${t.subject}" ของคุณแล้ว`);
+  res.status(201).json({ success: true });
+}));
+
+router.put('/tickets/:id/status', wrap(async (req, res) => {
+  const t = await loadTicket(req, res);
+  if (!t) return;
+  const to = req.body.status;
+  if (!['pending', 'in_progress', 'resolved', 'closed'].includes(to)) return fail(res, 400, 'สถานะไม่ถูกต้อง');
+  if (to === t.status) return res.json({ success: true });
+  // ปิดแล้วเป็นสถานะสุดท้าย เปิดกลับไม่ได้ (ผู้ใช้ส่งเรื่องใหม่แทน) เก็บเวลาปิดไว้ใช้ในสถิติ
+  if (t.status === 'closed') return fail(res, 409, 'เรื่องนี้ปิดแล้ว เปลี่ยนสถานะกลับไม่ได้');
+  const now = new Date();
+  const set = { status: to, lastAdminMsgAt: now, adminSeenAt: now };
+  if (to === 'resolved') set.resolvedAt = now;
+  if (to === 'closed') { set.closedAt = now; set.closedBy = 'admin'; }
+  if (to !== 'resolved') set.resolvedAt = to === 'closed' ? t.resolvedAt : null;
+  await Ticket.updateOne({ _id: t._id }, { $set: set });
+  await TicketMessage.create({ ticket: t._id, author: 'system', authorUser: req.userId, event: { from: t.status, to }, body: '' });
+  await recordAudit({ actor: req.authUser, action: 'ticket_status', target: t.user, reason: `${support.STATUS_TH[t.status]} -> ${support.STATUS_TH[to]}` });
+  const msg = to === 'resolved'
+    ? `ผู้ดูแลแจ้งว่าแก้คำร้อง "${t.subject}" แล้ว ช่วยกดยืนยันหรือแจ้งถ้ายังพบปัญหา`
+    : `คำร้อง "${t.subject}" เปลี่ยนสถานะเป็น "${support.STATUS_TH[to]}"`;
+  await notifyUser(t, msg);
+  res.json({ success: true, message: `เปลี่ยนสถานะเป็น "${support.STATUS_TH[to]}" แล้ว` });
+}));
+
+// แอดมินแก้ป้ายหมวดปัญหา: เก็บป้ายเดิมของ AI/กฎไว้ (aiCategory) เพื่อวัดความแม่นยำของการจำแนก
+router.put('/tickets/:id/category', wrap(async (req, res) => {
+  const t = await loadTicket(req, res);
+  if (!t) return;
+  const c = req.body.category;
+  if (!support.CATEGORY_TH[c]) return fail(res, 400, 'หมวดปัญหาไม่ถูกต้อง');
+  if (t.status === 'closed') return fail(res, 409, 'เรื่องนี้ปิดแล้ว แก้หมวดปัญหาไม่ได้');
+  if (c === t.category) return res.json({ success: true });
+  await Ticket.updateOne({ _id: t._id }, { $set: { category: c, categoryBy: 'admin' } }, { timestamps: false });
+  await recordAudit({ actor: req.authUser, action: 'ticket_category', target: t.user, reason: `${support.CATEGORY_TH[t.category] || 'ยังไม่ติดป้าย'} -> ${support.CATEGORY_TH[c]}` });
+  res.json({ success: true });
 }));
 
 module.exports = router;

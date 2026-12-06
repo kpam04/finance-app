@@ -6,7 +6,7 @@ import NotificationBell from './NotificationBell.jsx';
 import Avatar from './Avatar.jsx';
 import PolicyGate from './PolicyGate.jsx';
 import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
-import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers } from './PlanIcons.jsx';
+import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers, IconInbox } from './PlanIcons.jsx';
 
 // โครงหน้า "จัดการระบบ": แถบบนแบบเดียวกับฝั่งผู้ใช้ (ธีมเดียวกัน) + ปุ่มสลับโหมด "การเงินของฉัน / จัดการระบบ"
 // เมนูที่ยังไม่ได้ทำ (คำร้อง หมวดส่วนกลาง ประกาศ สถิติ บันทึกกิจกรรม บทบาท) จะเพิ่มทีละรอบ
@@ -20,10 +20,14 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [pending, setPending] = useState(0);
+  const [openTickets, setOpenTickets] = useState(0);
 
-  // จำนวนคำขอเปลี่ยนชื่อผู้ใช้ที่รออนุมัติ (ป้ายตัวเลขที่เมนู "ผู้ใช้")
+  // ป้ายตัวเลข: คำขอเปลี่ยนชื่อผู้ใช้ที่รออนุมัติ (เมนู "ผู้ใช้") / คำร้องที่ยังไม่จัดการ (เมนู "คำร้อง")
   const refreshBadge = useCallback(() => {
-    api.adminOverview().then((r) => setPending((r.data && r.data.pending_username_requests) || 0)).catch(() => {});
+    api.adminOverview().then((r) => {
+      setPending((r.data && r.data.pending_username_requests) || 0);
+      setOpenTickets((r.data && r.data.open_tickets) || 0);
+    }).catch(() => {});
   }, []);
   useEffect(() => { refreshBadge(); }, [refreshBadge, location.pathname]);
 
@@ -49,6 +53,9 @@ export default function AdminLayout() {
           <NavLink to="/admin" end><IconHome size={15} />ภาพรวม</NavLink>
           <NavLink to="/admin/users" data-nav-users>
             <IconUsers size={15} />ผู้ใช้{pending > 0 && <span className="adm-badge" data-pending-badge>{pending}</span>}
+          </NavLink>
+          <NavLink to="/admin/tickets" data-nav-tickets>
+            <IconInbox size={15} />คำร้อง{openTickets > 0 && <span className="adm-badge" data-tickets-badge>{openTickets}</span>}
           </NavLink>
         </nav>
 
