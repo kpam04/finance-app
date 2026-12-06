@@ -124,10 +124,6 @@ const css = `
 .im-grid2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; }
 .im-lbl { font-size: 12.5px; color: var(--muted, #8A8177); margin: 0 0 6px; }
 .im-side > div { margin-bottom: 14px; }
-.im-stack { display: flex; flex-direction: column; gap: 6px; }
-.im-side.wide { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: flex-start; }
-.im-side.wide > div { margin-bottom: 10px; }
-.im-side.wide > .im-note, .im-side.wide > .im-hint { flex: 1 1 100%; }
 .im-okl { display: flex; gap: 8px; align-items: center; color: #5E7259; font-size: 13px; padding: 4px 0; }
 .im-okl.bad { color: #A65A4F; }
 .im-okl .b { width: 20px; height: 20px; border-radius: 50%; background: #EEF2EA; display: grid; place-items: center; flex: 0 0 20px; }
@@ -440,12 +436,11 @@ function MapMonthly({ detect, built, cats, setRowOverride, year, setYear, day, s
   const needYear = detect.months.some((m) => !m.year);
   const nowY = new Date().getFullYear();
   const years = [nowY - 3, nowY - 2, nowY - 1, nowY];
-  const many = detect.months.length > 3; // หลายเดือน: ตารางเต็มความกว้าง ตั้งค่าอยู่ด้านบน
   const bad = built.checks.filter((c) => !c.ok);
   const checkText = (c) => `${c.label}${detect.months.length > 1 ? ` (${TH_MON[c.month]})` : ''}`;
   return (
-    <div className={many ? 'im-stack' : 'im-grid2'}>
-      <div className="im-scroll" style={many ? { order: 2 } : undefined}>
+    <div className="im-grid2">
+      <div className="im-scroll">
         <table>
           <thead>
             <tr><th>รายการ</th><th>ประเภท</th><th>หมวด</th>{detect.months.map((m) => <th key={m.col} style={{ textAlign: 'right', background: hot(m) ? '#FBF5E6' : undefined }}>{detect.months.length > 4 ? TH_MON[m.month] : TH_MONTH[m.month]}</th>)}</tr>
@@ -484,15 +479,8 @@ function MapMonthly({ detect, built, cats, setRowOverride, year, setYear, day, s
           </tbody>
         </table>
       </div>
-      <div className={many ? 'im-side wide' : 'im-side'}>
-        <div>
-          <p className="im-lbl">คอลัมน์เดือนที่พบ</p>
-          <div className="im-chips" style={{ marginBottom: 0 }}>
-            {many
-              ? <span className="im-chip on" style={{ cursor: 'default' }}>{TH_MON[detect.months[0].month]} – {TH_MON[detect.months[detect.months.length - 1].month]} ({detect.months.length} เดือน)</span>
-              : detect.months.map((m) => <span key={m.col} className="im-chip on" style={{ cursor: 'default' }}>{TH_MONTH[m.month]}{m.year ? ` ${m.year + 543}` : ''}</span>)}
-          </div>
-        </div>
+      <div className="im-side">
+        <div><p className="im-lbl">คอลัมน์เดือนที่พบ</p><div className="im-chips" style={{ marginBottom: 0 }}>{detect.months.map((m) => <span key={m.col} className="im-chip on" style={{ cursor: 'default' }}>{TH_MONTH[m.month]}{m.year ? ` ${m.year + 543}` : ''}</span>)}</div></div>
         {needYear && (
           <div>
             <p className="im-lbl">ปี</p>
