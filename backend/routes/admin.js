@@ -43,7 +43,7 @@ const userRow = (u) => ({
   first_name: u.firstName || '',
   last_name: u.lastName || '',
   full_name: u.fullName || [u.firstName, u.lastName].filter(Boolean).join(' '),
-  email: u.email,
+  email: maskEmail(u.email), // แสดงแบบปิดบางส่วนเสมอ (แอดมินไม่จำเป็นต้องเห็นอีเมลเต็ม)
   username: u.username || null,
   created_at: u.createdAt,
   last_active_at: u.lastActiveAt || null,
@@ -88,33 +88,56 @@ const wrap = (fn) => async (req, res) => {
 };
 
 // ---------- ภาพรวม ----------
+// ตัวเลขรวมทั้งระบบ ไม่มีข้อมูลการเงินของผู้ใช้
+//  signups_monthly = ผู้สมัครรายเดือนย้อนหลัง 12 เดือน (นับตามเวลาไทย) / recent = กิจกรรมล่าสุด (สมัครสมาชิก + การกระทำของผู้ดูแล)
+//  แอดมินไม่เห็นการเปลี่ยนบทบาท (เพิ่ม/ลดผู้ดูแล) ในกิจกรรมล่าสุด เห็นเฉพาะเจ้าของ
+const ROLE_ACTIONS = ['promote_admin', 'demote_admin', 'owner_created', 'owner_password_reset'];
+const thMonthKey = (d) => new Date(new Date(d).getTime() + TH_OFFSET_MS).toISOString().slice(0, 7);
+
 router.get('/overview', wrap(async (req, res) => {
   const now = Date.now();
-  const thDay = (d) => new Date(d.getTime() + TH_OFFSET_MS).toISOString().slice(0, 10);
-
-  // 30 วันล่าสุด นับตามวันเวลาไทย
-  const days = [];
-  for (let i = 29; i >= 0; i--) days.push(thDay(new Date(now - i * DAY_MS)));
-  const since = new Date(`${days[0]}T00:00:00.000+07:00`);
-  const recent = await User.find({ createdAt: { $gte: since } }).select('createdAt').lean();
-  const counts = Object.fromEntries(days.map((d) => [d, 0]));
-  recent.forEach((u) => {
-    const d = thDay(new Date(u.createdAt));
-    if (d in counts) counts[d] += 1;
+  const thisMonth = thMonthKey(now);
+  const [y, m] = thisMonth.split('-').map(Number);
+  const months = [];
+  for (let i = 11; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    months.push(d.toISOString().slice(0, 7));
+  }
+  const since = new Date(`${months[0]}-01T00:00:00.000+07:00`);
+  const recentUsers = await User.find({ createdAt: { $gte: since } }).select('createdAt').lean();
+  const counts = Object.fromEntries(months.map((k) => [k, 0]));
+  recentUsers.forEach((u) => {
+    const k = thMonthKey(u.createdAt);
+    if (k in counts) counts[k] += 1;
   });
 
-  const [total, active7] = await Promise.all([
+  const isOwner = req.userRole === 'owner';
+  const auditQ = isOwner ? {} : { action: { $nin: ROLE_ACTIONS } };
+  const [total, suspended, active7, pendingNames, newest, audits] = await Promise.all([
     User.countDocuments({}),
+    User.countDocuments({ status: 'suspended' }),
     User.countDocuments({ lastActiveAt: { $gte: new Date(now - 7 * DAY_MS) } }),
+    UsernameRequest.countDocuments({ status: 'pending' }),
+    User.find({}).select('username createdAt').sort({ createdAt: -1 }).limit(8).lean(),
+    AuditLog.find(auditQ).sort({ createdAt: -1 }).limit(8).lean(),
   ]);
+  const recent = [
+    ...newest.map((u) => ({ kind: 'signup', username: u.username || null, at: u.createdAt })),
+    ...audits.map((a) => ({ kind: a.action, actor_email: a.actorEmailMasked || '', target_email: a.targetEmailMasked || '', reason: a.reason || '', at: a.createdAt })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 8);
 
+  const lastMonth = months[10];
   res.json({
     success: true,
     data: {
       total_users: total,
+      suspended_users: suspended,
       active_7d: active7,
-      new_30d: days.reduce((s, d) => s + counts[d], 0),
-      signups_daily: days.map((d) => ({ date: d, count: counts[d] })),
+      new_this_month: counts[thisMonth] || 0,
+      new_last_month: counts[lastMonth] || 0,
+      pending_username_requests: pendingNames,
+      signups_monthly: months.map((k) => ({ month: k, count: counts[k] })),
+      recent,
     },
   });
 }));
@@ -130,6 +153,11 @@ router.get('/users', wrap(async (req, res) => {
   }
   if (['active', 'suspended'].includes(req.query.status)) q.status = req.query.status;
   if (['user', 'admin', 'owner'].includes(req.query.role)) q.role = req.query.role;
+  // ไม่ได้ใช้งานนาน: ไม่มีการใช้งานเลยในกี่วันล่าสุด (ค่าเริ่มต้น 30 วัน)
+  if (req.query.inactive) {
+    const days = Math.min(365, Math.max(1, parseInt(req.query.inactive, 10) || 30));
+    q.$and = [{ $or: [{ lastActiveAt: null }, { lastActiveAt: { $lt: new Date(Date.now() - days * DAY_MS) } }] }];
+  }
 
   const [total, rows] = await Promise.all([
     User.countDocuments(q),

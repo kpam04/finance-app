@@ -105,6 +105,14 @@ export const api = {
   createUsernameRequest: (data) => request('/auth/username-request', { method: 'POST', body: data }),
   cancelUsernameRequest: () => request('/auth/username-request', { method: 'DELETE' }),
   profile: () => request('/auth/profile'),
+  // ---- จัดการระบบ (เจ้าของ/แอดมิน) ไม่มีข้อมูลการเงินของผู้ใช้ ----
+  adminOverview: () => request('/admin/overview'),
+  adminUsers: (params) => request('/admin/users', { params }),
+  adminSuspend: (id, reason) => request(`/admin/users/${id}/suspend`, { method: 'POST', body: { reason } }),
+  adminUnsuspend: (id, reason) => request(`/admin/users/${id}/unsuspend`, { method: 'POST', body: { reason } }),
+  adminUsernameRequests: (params) => request('/admin/username-requests', { params }),
+  adminApproveUsername: (id) => request(`/admin/username-requests/${id}/approve`, { method: 'POST', body: {} }),
+  adminRejectUsername: (id, reason) => request(`/admin/username-requests/${id}/reject`, { method: 'POST', body: { reason } }),
 
   updateProfile: (data) => request('/auth/profile', { method: 'PUT', body: data }),
   deleteAccount: (password) => request('/auth/account', { method: 'DELETE', body: { password } }),

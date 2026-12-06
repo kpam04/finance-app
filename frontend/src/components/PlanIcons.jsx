@@ -41,6 +41,17 @@ export const IconDot = ({ color = 'currentColor', size = 12, ...p }) => (<svg wi
 export const IconRepeat = (p) => (<Svg {...p}><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 21v-5h5" /></Svg>);
 export const IconDownload = (p) => (<Svg {...p}><path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M4 20h16" /></Svg>);
 export const IconChevronDown = (p) => (<Svg {...p}><path d="M6 9l6 6 6-6" /></Svg>);
+// ไอคอนหน้าจัดการระบบ (แอดมิน)
+export const IconHome = (p) => (<Svg {...p}><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /></Svg>);
+export const IconGear = (p) => (<Svg {...p}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" /></Svg>);
+export const IconUsers = (p) => (<Svg {...p}><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M16 4.5a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6" /></Svg>);
+export const IconUserPlus = (p) => (<Svg {...p}><circle cx="10" cy="8" r="3.5" /><path d="M3 20c0-3.6 3.1-6.5 7-6.5" /><path d="M18 14v6M15 17h6" /></Svg>);
+export const IconAt = (p) => (<Svg {...p}><circle cx="12" cy="12" r="3.5" /><path d="M15.5 12v1.5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.4 6.8" /></Svg>);
+export const IconActivity = (p) => (<Svg {...p}><path d="M3 12h4l3-8 4 16 3-8h4" /></Svg>);
+export const IconShield = (p) => (<Svg {...p}><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /></Svg>);
+export const IconSearch = (p) => (<Svg {...p}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></Svg>);
+export const IconClose = (p) => (<Svg {...p}><path d="M6 6l12 12M18 6 6 18" /></Svg>);
+export const IconChevronRight = (p) => (<Svg {...p}><path d="M9 6l6 6-6 6" /></Svg>);
 
 export function AdviceIcon({ tag, size = 18 }) {
   const Cmp = BY_TAG[tag] || IconBulb;

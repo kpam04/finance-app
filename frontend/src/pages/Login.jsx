@@ -4,7 +4,8 @@ import { useAuth } from '../context/AuthContext.jsx';
 import SessionNotice from '../components/SessionNotice.jsx';
 
 // หน้าแรกหลังเข้าสู่ระบบ: ทุกบทบาทไปหน้าแดชบอร์ด (ยังไม่มีหน้าผู้ดูแลระบบ)
-const landingFor = () => '/dashboard';
+// เข้าสู่ระบบด้วยบัญชีเจ้าของ/แอดมิน -> หน้าจัดการระบบ / ผู้ใช้ทั่วไป -> แดชบอร์ด
+const landingFor = (u) => (u && (u.role === 'admin' || u.role === 'owner') ? '/admin' : '/dashboard');
 
 // แท็บที่ใช้ครั้งก่อน (จำไว้ในเบราว์เซอร์)
 const MODE_KEY = 'finance_login_mode';

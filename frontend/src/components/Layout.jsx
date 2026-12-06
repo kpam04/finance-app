@@ -3,7 +3,8 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import NotificationBell from './NotificationBell.jsx';
 import Avatar from './Avatar.jsx';
-import { IconWallet, IconUser, IconLogout, IconChevronDown } from './PlanIcons.jsx';
+import { IconWallet, IconUser, IconLogout, IconChevronDown, IconGear } from './PlanIcons.jsx';
+import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
 import PolicyGate from './PolicyGate.jsx';
 
 export default function Layout() {
@@ -45,6 +46,9 @@ export default function Layout() {
 
         {/* กระดิ่งและเมนูโปรไฟล์ */}
         <div className="user-box">
+
+          {/* สลับโหมด การเงินของฉัน / จัดการระบบ (เฉพาะเจ้าของ/แอดมิน) */}
+          {user && (user.role === 'admin' || user.role === 'owner') && <ModeSwitch mode="user" />}
 
           {/* Notification */}
           <div className="notification-wrapper">
@@ -94,6 +98,12 @@ export default function Layout() {
                 <span><IconUser size={16} /></span>
                 โปรไฟล์ของฉัน
               </NavLink>
+
+              {/* จอมือถือ: สลับไปหน้าจัดการระบบจากเมนูนี้ (จอใหญ่ใช้ปุ่มสลับบนแถบด้านบน) */}
+              {user && (user.role === 'admin' || user.role === 'owner') && (
+                <ModeMenuItem to="/admin" label="จัดการระบบ" icon={IconGear} onClick={(e) => { e.currentTarget.closest('details').open = false; }} />
+              )}
+
 
               <button
                 type="button"
