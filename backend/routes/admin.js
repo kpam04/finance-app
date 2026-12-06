@@ -94,7 +94,7 @@ const wrap = (fn) => async (req, res) => {
 // ตัวเลขรวมทั้งระบบ ไม่มีข้อมูลการเงินของผู้ใช้
 //  signups_monthly = ผู้สมัครรายเดือนย้อนหลัง 12 เดือน (นับตามเวลาไทย) / recent = กิจกรรมล่าสุด (สมัครสมาชิก + การกระทำของผู้ดูแล)
 //  แอดมินไม่เห็นการเปลี่ยนบทบาท (เพิ่ม/ลดผู้ดูแล) ในกิจกรรมล่าสุด เห็นเฉพาะเจ้าของ
-const ROLE_ACTIONS = ['promote_admin', 'demote_admin', 'owner_created', 'owner_password_reset'];
+const ROLE_ACTIONS = ['promote_admin', 'demote_admin', 'owner_created', 'owner_password_reset', 'owner_email_change'];
 const thMonthKey = (d) => new Date(new Date(d).getTime() + TH_OFFSET_MS).toISOString().slice(0, 7);
 
 router.get('/overview', wrap(async (req, res) => {

@@ -5,7 +5,7 @@ const ACTIONS = [
   'suspend', 'unsuspend', 'force_logout', 'delete_user',
   'promote_admin', 'demote_admin', 'owner_created',
   'username_approve', 'username_reject',
-  'owner_password_reset',
+  'owner_password_reset', 'owner_email_change',
   'ticket_status', 'ticket_category',
 ];
 
