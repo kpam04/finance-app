@@ -14,6 +14,7 @@ const UsernameRequest = require('../models/UsernameRequest');
 const Ticket = require('../models/Ticket');
 const TicketMessage = require('../models/TicketMessage');
 const ImportBatch = require('../models/ImportBatch');
+const AnnouncementSeen = require('../models/AnnouncementSeen');
 
 // ลบข้อมูลทั้งหมดของผู้ใช้ แล้วลบบัญชีเป็นขั้นสุดท้าย (ถ้าขัดข้องกลางทาง สั่งซ้ำได้)
 // ใช้ร่วมกันระหว่าง "ผู้ใช้ลบบัญชีตัวเอง" และ "admin ลบบัญชี" ส่วนที่เพิ่มในอนาคต (เช่น เรื่องร้องเรียน) ให้เพิ่มที่นี่ที่เดียว
@@ -34,6 +35,7 @@ async function deleteUserData(userId) {
   await TicketMessage.deleteMany({ ticket: { $in: tickets.map((t) => t._id) } });
   await Ticket.deleteMany({ user: userId });
   await ImportBatch.deleteMany({ user: userId });
+  await AnnouncementSeen.deleteMany({ user: userId });
   await User.deleteOne({ _id: userId });
 }
 

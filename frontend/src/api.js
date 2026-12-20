@@ -119,6 +119,19 @@ export const api = {
   adminTicketStatus: (id, status) => request(`/admin/tickets/${id}/status`, { method: 'PUT', body: { status } }),
   adminTicketCategory: (id, category) => request(`/admin/tickets/${id}/category`, { method: 'PUT', body: { category } }),
   adminOverview: () => request('/admin/overview'),
+  // ประกาศ: แอดมิน
+  adminAudit: (params) => request('/admin/audit', { params }), // params: group, actor, days, q, page
+  exportAuditCsv: (params) => download('/admin/audit/export', params),
+  adminAnnouncements: () => request('/admin/announcements'),
+  adminCreateAnnouncement: (data) => request('/admin/announcements', { method: 'POST', body: data }),
+  adminUpdateAnnouncement: (id, data) => request(`/admin/announcements/${id}`, { method: 'PUT', body: data }),
+  adminPublishAnnouncement: (id) => request(`/admin/announcements/${id}/publish`, { method: 'POST' }),
+  adminUnpublishAnnouncement: (id) => request(`/admin/announcements/${id}/unpublish`, { method: 'POST' }),
+  adminDeleteAnnouncement: (id) => request(`/admin/announcements/${id}`, { method: 'DELETE' }),
+  // ประกาศ: ผู้ใช้ (ป๊อปอัพ/กระดิ่ง) + หน้าเข้าสู่ระบบ
+  getAnnouncements: () => request('/announcements'),
+  markAnnouncementsSeen: (ids) => request('/announcements/seen', { method: 'POST', body: { ids } }),
+  getLoginAnnouncements: () => request('/announcements/login'),
   adminUsers: (params) => request('/admin/users', { params }),
   adminSuspend: (id, reason) => request(`/admin/users/${id}/suspend`, { method: 'POST', body: { reason } }),
   adminUnsuspend: (id, reason) => request(`/admin/users/${id}/unsuspend`, { method: 'POST', body: { reason } }),

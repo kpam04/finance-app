@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { CONTACT_EMAIL } from '../config.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import SessionNotice from '../components/SessionNotice.jsx';
+import { LoginAnnouncements } from '../components/Announcements.jsx';
 
 // หน้าแรกหลังเข้าสู่ระบบ: ทุกบทบาทไปหน้าแดชบอร์ด (ยังไม่มีหน้าผู้ดูแลระบบ)
 // เข้าสู่ระบบด้วยบัญชีเจ้าของ/แอดมิน -> หน้าจัดการระบบ / ผู้ใช้ทั่วไป -> แดชบอร์ด
@@ -85,6 +86,7 @@ export default function Login() {
       <style>{css}</style>
       <form className="card auth-card" onSubmit={submit} noValidate>
         <h1>เข้าสู่ระบบ</h1>
+        <LoginAnnouncements />
         <SessionNotice />
         {error && <div className="alert" data-login-error>{error}</div>}
 

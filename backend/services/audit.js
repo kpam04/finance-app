@@ -13,9 +13,9 @@ function maskEmail(email) {
 /**
  * บันทึกการกระทำของ admin
  * เรียก "ก่อน" ทำการจริง ถ้าบันทึกไม่ได้จะโยน error เพื่อไม่ให้การกระทำเกิดขึ้นโดยไม่มีหลักฐาน
- * actor/target เป็นเอกสารผู้ใช้ (หรือ null สำหรับสคริปต์ในเครื่อง)
+ * actor/target เป็นเอกสารผู้ใช้ (หรือ null สำหรับสคริปต์ในเครื่อง) / ref = รหัสสิ่งที่เกี่ยวข้อง เช่น คำร้อง (ใช้ทำลิงก์ในหน้าบันทึกกิจกรรม)
  */
-async function recordAudit({ actor = null, action, target = null, reason = '' }) {
+async function recordAudit({ actor = null, action, target = null, reason = '', ref = null }) {
   await AuditLog.create({
     actor: actor ? actor._id : null,
     actorRole: actor ? actor.role || '' : 'script',
@@ -24,6 +24,7 @@ async function recordAudit({ actor = null, action, target = null, reason = '' })
     target: target ? target._id : null,
     targetEmailMasked: target ? maskEmail(target.email) : '',
     reason: String(reason || '').slice(0, 100),
+    ref: ref || null,
   });
 }
 

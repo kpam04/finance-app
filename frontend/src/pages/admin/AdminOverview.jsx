@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api.js';
+import { Link as RLink } from 'react-router-dom';
+import { AnnIcon, IconMegaphone } from '../../components/Announcements.jsx';
 import { IconUser, IconActivity, IconUserPlus, IconAt, IconShield, IconChevronRight, IconHome, IconChart, IconInbox } from '../../components/PlanIcons.jsx';
-import { activityText, monthLabel, relTime } from '../../utils/adminFormat.js';
+import { thDate, activityText, monthLabel, relTime } from '../../utils/adminFormat.js';
 import { AdminHead } from './adminUi.jsx';
 
 // ภาพรวมระบบ (แอดมิน): ตัวเลขรวมทั้งระบบ ไม่มีข้อมูลการเงินของผู้ใช้
@@ -39,6 +41,15 @@ a.ao-k.hl:hover { border-color: #DCC2AA; }
 .ao-empty { padding: 28px 0; text-align: center; font-size: 13px; color: var(--muted); }
 .ao-ar { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #F3EEE5; }
 .ao-ar:last-child { border-bottom: 0; }
+.ao-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ao-col > .ao-anns { flex: 1; }
+.ao-an { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #F3EEE5; font-size: 13.5px; }
+.ao-an:last-child { border-bottom: 0; }
+.ao-an .i { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #EEF2EA; color: #74896F; }
+.ao-an .i.important { background: #FBF5E6; color: #B08900; }
+.ao-an b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ao-an span { font-size: 12px; color: #9a9184; white-space: nowrap; }
+.ao-an .sch { color: #5B7186; }
 .ao-ai { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; }
 .ao-at { flex: 1; min-width: 0; }
 .ao-at b { display: block; font-size: 13.5px; font-weight: 600; }
@@ -54,7 +65,7 @@ a.ao-k.hl:hover { border-color: #DCC2AA; }
 @media (max-width: 520px) { .ao-cards { grid-template-columns: 1fr; } .ao-bars, .ao-bls { gap: 4px; } .ao-bls span { font-size: 10px; } }
 `;
 
-const ICON = { signup: IconUserPlus, suspend: IconShield, unsuspend: IconShield, username_approve: IconAt, username_reject: IconAt, ticket_status: IconInbox, ticket_category: IconInbox };
+const ICON = { signup: IconUserPlus, suspend: IconShield, unsuspend: IconShield, username_approve: IconAt, username_reject: IconAt, ticket_status: IconInbox, ticket_category: IconInbox, announcement_create: IconMegaphone, announcement_update: IconMegaphone, announcement_publish: IconMegaphone, announcement_unpublish: IconMegaphone, announcement_delete: IconMegaphone };
 
 export default function AdminOverview() {
   const [data, setData] = useState(null);
@@ -121,6 +132,7 @@ export default function AdminOverview() {
       </div>
 
       <div className="ao-grid">
+        <div className="ao-col">
         <div className="ao-box" data-signup-chart>
           <div className="ao-ct"><IconChart size={18} />ผู้สมัครรายเดือน<small>{range} · รวม {totalSignups} คน</small></div>
           {totalSignups > 0 ? (
@@ -143,8 +155,21 @@ export default function AdminOverview() {
           ) : <div className="ao-empty">ยังไม่มีผู้สมัครในช่วง 12 เดือนนี้</div>}
         </div>
 
-        <div className="ao-box" data-recent>
-          <div className="ao-ct"><IconActivity size={18} />กิจกรรมล่าสุด</div>
+        {/* ประกาศที่เผยแพร่อยู่ (แสดงอยู่ + รอเริ่ม) */}
+        <div className="ao-box ao-anns" data-ov-anns>
+          <div className="ao-ct"><IconMegaphone size={18} />ประกาศที่เผยแพร่อยู่<small><RLink to="/admin/announcements" style={{ color: 'inherit' }}>จัดการประกาศ</RLink></small></div>
+          {(data.announcements || []).length === 0 ? <div className="ao-empty">ไม่มีประกาศที่เผยแพร่อยู่</div> : data.announcements.map((a) => (
+            <div className="ao-an" key={a.announcement_id}>
+              <span className={`i ${a.level}`}><AnnIcon level={a.level} size={14} /></span>
+              <b title={a.title}>{a.title}</b>
+              <span className={a.state === 'scheduled' ? 'sch' : ''}>{a.state === 'scheduled' ? `เริ่ม ${thDate(`${a.start_date}T00:00:00+07:00`)}` : a.end_date ? `ถึง ${thDate(`${a.end_date}T00:00:00+07:00`)}` : 'ไม่กำหนดวันสิ้นสุด'}{a.show_on_login ? ' · หน้าเข้าสู่ระบบ' : ''}</span>
+            </div>
+          ))}
+        </div>
+        </div>
+
+        <div className="ao-box ao-recent" data-recent>
+          <div className="ao-ct"><IconActivity size={18} />กิจกรรมล่าสุด<small><RLink to="/admin/activity" style={{ color: 'inherit' }} data-ov-activity-all>ดูทั้งหมด</RLink></small></div>
           {(data.recent || []).length === 0 ? <div className="ao-empty">ยังไม่มีกิจกรรม</div> : data.recent.map((a, i) => {
             const t = activityText(a);
             const Ic = ICON[a.kind] || IconActivity;
@@ -158,6 +183,7 @@ export default function AdminOverview() {
           })}
         </div>
       </div>
+
     </div>
   );
 }

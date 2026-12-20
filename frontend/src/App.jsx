@@ -24,6 +24,8 @@ import AdminRoute, { isAdminRole } from './components/AdminRoute.jsx';
 import AdminLayout from './components/AdminLayout.jsx';
 import AdminOverview from './pages/admin/AdminOverview.jsx';
 import AdminUsers from './pages/admin/AdminUsers.jsx';
+import AdminAnnouncements from './pages/admin/AdminAnnouncements.jsx';
+import AdminActivity from './pages/admin/AdminActivity.jsx';
 import AdminTickets from './pages/admin/AdminTickets.jsx';
 import AdminTicket from './pages/admin/AdminTicket.jsx';
 
@@ -84,6 +86,8 @@ export default function App() {
         <Route path="/admin/users" element={<AdminUsers />} />
         <Route path="/admin/tickets" element={<AdminTickets />} />
         <Route path="/admin/tickets/:id" element={<AdminTicket />} />
+        <Route path="/admin/announcements" element={<AdminAnnouncements />} />
+        <Route path="/admin/activity" element={<AdminActivity />} />
         {/* โปรไฟล์ของฉันในโหมดจัดการระบบ: หน้าเดียวกับฝั่งการเงิน แค่อยู่ในกรอบแอดมิน (ไม่ต้องสลับโหมด) */}
         <Route path="/admin/profile" element={<Profile />} />
       </Route>

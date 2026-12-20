@@ -7,6 +7,7 @@ const ACTIONS = [
   'username_approve', 'username_reject',
   'owner_password_reset', 'owner_email_change',
   'ticket_status', 'ticket_category',
+  'announcement_create', 'announcement_update', 'announcement_publish', 'announcement_unpublish', 'announcement_delete',
 ];
 
 const schema = new mongoose.Schema({
@@ -17,10 +18,13 @@ const schema = new mongoose.Schema({
   target:           { type: mongoose.Schema.Types.ObjectId, default: null },
   targetEmailMasked:{ type: String, default: '' },
   reason:           { type: String, default: '' },
+  ref:              { type: mongoose.Schema.Types.ObjectId, default: null }, // เช่น รหัสคำร้อง
   createdAt:        { type: Date, default: Date.now },
 });
 
 schema.index({ createdAt: -1 });
+schema.index({ action: 1, createdAt: -1 });
+schema.index({ actor: 1, createdAt: -1 });
 // ลบเองเมื่อครบ 1 ปี (MongoDB ตรวจและลบเป็นระยะ จึงอาจช้ากว่าเวลาจริงเล็กน้อย)
 schema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 365, name: 'auditlog_ttl_1y' });
 

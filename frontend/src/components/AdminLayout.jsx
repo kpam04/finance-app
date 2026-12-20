@@ -6,7 +6,8 @@ import NotificationBell from './NotificationBell.jsx';
 import Avatar from './Avatar.jsx';
 import PolicyGate from './PolicyGate.jsx';
 import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
-import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers, IconInbox } from './PlanIcons.jsx';
+import { AnnouncementCenter, IconMegaphone } from './Announcements.jsx';
+import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers, IconInbox, IconActivity } from './PlanIcons.jsx';
 
 // โครงหน้า "จัดการระบบ": แถบบนแบบเดียวกับฝั่งผู้ใช้ (ธีมเดียวกัน) + ปุ่มสลับโหมด "การเงินของฉัน / จัดการระบบ"
 // เมนูที่ยังไม่ได้ทำ (คำร้อง หมวดส่วนกลาง ประกาศ สถิติ บันทึกกิจกรรม บทบาท) จะเพิ่มทีละรอบ
@@ -43,6 +44,8 @@ export default function AdminLayout() {
     <div className="app" data-admin-layout>
       <style>{css}</style>
       {user && user.policy_ok === false && <PolicyGate onLogout={handleLogout} />}
+      {/* โหมดจัดการระบบ: ไม่เปิดป๊อปอัพเอง แต่เปิดประกาศจากกระดิ่งได้ */}
+      <AnnouncementCenter auto={false} />
 
       <header className="topbar">
         <div className="brand">
@@ -57,6 +60,8 @@ export default function AdminLayout() {
           <NavLink to="/admin/tickets" data-nav-tickets>
             <IconInbox size={15} />คำร้อง{openTickets > 0 && <span className="adm-badge" data-tickets-badge>{openTickets}</span>}
           </NavLink>
+          <NavLink to="/admin/announcements" data-nav-announcements><IconMegaphone size={15} />ประกาศ</NavLink>
+          <NavLink to="/admin/activity" data-nav-activity><IconActivity size={15} />กิจกรรม</NavLink>
         </nav>
 
         <div className="user-box">

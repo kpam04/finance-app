@@ -9,6 +9,8 @@ const UsernameRequest = require('../models/UsernameRequest');
 const Ticket = require('../models/Ticket');
 const TicketMessage = require('../models/TicketMessage');
 const support = require('../services/support');
+const { activeList, stateOf, isoOf } = require('../services/announcements');
+const Announcement = require('../models/Announcement');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const { recordAudit, maskEmail } = require('../services/audit');
@@ -126,6 +128,12 @@ router.get('/overview', wrap(async (req, res) => {
     AuditLog.find(auditQ).sort({ createdAt: -1 }).limit(8).lean(),
     Ticket.countDocuments({ status: { $in: support.OPEN_STATUSES } }),
   ]);
+  // ประกาศที่เผยแพร่อยู่ (แสดงอยู่ตอนนี้ + รอเริ่ม)
+  const [activeAnns, scheduledAnns] = await Promise.all([
+    activeList(),
+    Announcement.find({ status: 'published', startAt: { $gt: new Date() } }).sort({ startAt: 1 }).limit(5).lean(),
+  ]);
+  const annRow = (a) => ({ announcement_id: a._id, title: a.title, level: a.level, state: stateOf(a), start_date: isoOf(a.startAt), end_date: a.endAt ? isoOf(a.endAt) : '', show_on_login: !!a.showOnLogin });
   const recent = [
     ...newest.map((u) => ({ kind: 'signup', username: u.username || null, at: u.createdAt })),
     ...audits.map((a) => ({ kind: a.action, actor_email: a.actorEmailMasked || '', target_email: a.targetEmailMasked || '', reason: a.reason || '', at: a.createdAt })),
@@ -143,6 +151,7 @@ router.get('/overview', wrap(async (req, res) => {
       pending_username_requests: pendingNames,
       open_tickets: openTickets, // คำร้องที่ยังไม่จัดการ (รอตรวจสอบ + กำลังดำเนินการ)
       signups_monthly: months.map((k) => ({ month: k, count: counts[k] })),
+      announcements: [...activeAnns, ...scheduledAnns].slice(0, 6).map(annRow),
       recent,
     },
   });
@@ -354,26 +363,7 @@ router.post('/username-requests/:id/reject', wrap(async (req, res) => {
   res.json({ success: true, message: 'ปฏิเสธคำขอเรียบร้อยแล้ว' });
 }));
 
-router.get('/audit', wrap(async (req, res) => {
-  const page = pageOf(req.query);
-  const [total, rows] = await Promise.all([
-    AuditLog.countDocuments({}),
-    AuditLog.find({}).sort({ createdAt: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
-  ]);
-  res.json({
-    success: true,
-    data: rows.map((r) => ({
-      audit_id: r._id,
-      action: r.action,
-      actor_role: r.actorRole || '',
-      actor_email: r.actorEmailMasked || '',
-      target_email: r.targetEmailMasked || '',
-      reason: r.reason || '',
-      created_at: r.createdAt,
-    })),
-    pagination: { page, limit: PAGE_SIZE, total },
-  });
-}));
+// บันทึกกิจกรรมเต็ม (กรอง/ค้นหา/ดาวน์โหลด) ย้ายไปที่ routes/adminAudit.js
 
 router.get('/jobs', wrap(async (req, res) => {
   const rows = await JobRun.find({ job: 'recurring' }).sort({ startedAt: -1 }).limit(10).lean();
@@ -505,7 +495,7 @@ router.put('/tickets/:id/status', wrap(async (req, res) => {
   if (to !== 'resolved') set.resolvedAt = to === 'closed' ? t.resolvedAt : null;
   await Ticket.updateOne({ _id: t._id }, { $set: set });
   await TicketMessage.create({ ticket: t._id, author: 'system', authorUser: req.userId, event: { from: t.status, to }, body: '' });
-  await recordAudit({ actor: req.authUser, action: 'ticket_status', target: t.user, reason: `${support.STATUS_TH[t.status]} -> ${support.STATUS_TH[to]}` });
+  await recordAudit({ actor: req.authUser, action: 'ticket_status', target: t.user, ref: t._id, reason: `${support.STATUS_TH[t.status]} -> ${support.STATUS_TH[to]}` });
   const msg = to === 'resolved'
     ? `ผู้ดูแลแจ้งว่าแก้คำร้อง "${t.subject}" แล้ว ช่วยกดยืนยันหรือแจ้งถ้ายังพบปัญหา`
     : `คำร้อง "${t.subject}" เปลี่ยนสถานะเป็น "${support.STATUS_TH[to]}"`;
@@ -522,7 +512,7 @@ router.put('/tickets/:id/category', wrap(async (req, res) => {
   if (t.status === 'closed') return fail(res, 409, 'เรื่องนี้ปิดแล้ว แก้หมวดปัญหาไม่ได้');
   if (c === t.category) return res.json({ success: true });
   await Ticket.updateOne({ _id: t._id }, { $set: { category: c, categoryBy: 'admin' } }, { timestamps: false });
-  await recordAudit({ actor: req.authUser, action: 'ticket_category', target: t.user, reason: `${support.CATEGORY_TH[t.category] || 'ยังไม่ติดป้าย'} -> ${support.CATEGORY_TH[c]}` });
+  await recordAudit({ actor: req.authUser, action: 'ticket_category', target: t.user, ref: t._id, reason: `${support.CATEGORY_TH[t.category] || 'ยังไม่ติดป้าย'} -> ${support.CATEGORY_TH[c]}` });
   res.json({ success: true });
 }));
 

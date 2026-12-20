@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import NotificationList from './NotificationList.jsx';
 import { IconBell } from './PlanIcons.jsx';
+import { AnnIcon } from './Announcements.jsx';
 
 // กระดิ่งแจ้งเตือน: วางในแถบเมนูด้านบน (Layout.jsx)
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
+  const [anns, setAnns] = useState([]); // ประกาศที่แสดงอยู่ (เปิดดูซ้ำได้)
   const wrapRef = useRef(null);
   const navigate = useNavigate();
   // ตำแหน่งกล่อง: null = ปกติ (ชิดขวาของปุ่มกระดิ่ง กว้าง 340px) / มีค่า = จอแคบ กล่องกว้างพอดีจอ เว้นขอบ 8px อยู่ใต้กระดิ่ง
@@ -37,6 +39,7 @@ export default function NotificationBell() {
     } catch {
       /* ไม่แสดง error ของกระดิ่ง (ถ้า 401 api.js จัดการออกจากระบบให้แล้ว) */
     }
+    api.getAnnouncements().then((r) => setAnns(r.data || [])).catch(() => {});
   }, []);
 
   // โหลดตอนเปิดหน้า และรีเฟรชทุก 60 วินาที
@@ -49,7 +52,11 @@ export default function NotificationBell() {
   // รีเฟรชทันทีเมื่อหน้าอื่นแจ้งว่าอาจมีการแจ้งเตือนใหม่ (เช่น บันทึกรายจ่ายแล้วใช้งบถึงเกณฑ์)
   useEffect(() => {
     window.addEventListener('notifications:refresh', load);
-    return () => window.removeEventListener('notifications:refresh', load);
+    window.addEventListener('announcements:refresh', load);
+    return () => {
+      window.removeEventListener('notifications:refresh', load);
+      window.removeEventListener('announcements:refresh', load);
+    };
   }, [load]);
 
   // เปิดกล่อง: คำนวณตำแหน่งก่อนแสดงผล (ไม่กระพริบ) และคำนวณใหม่เมื่อหมุนจอ/ย่อขยายหน้าต่าง/เลื่อนหน้า
@@ -169,6 +176,24 @@ export default function NotificationBell() {
               </button>
             )}
           </div>
+          {/* ประกาศจากผู้ดูแล (ช่วงที่แสดงอยู่) กดเพื่อเปิดป๊อปอัพอ่านซ้ำ */}
+          {anns.length > 0 && (
+            <div data-bell-anns style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid #EFE8DE' }}>
+              <div style={{ fontSize: 12, color: '#8A8177', margin: '2px 0 4px' }}>ประกาศ</div>
+              {anns.map((a) => (
+                <button
+                  key={a.announcement_id}
+                  type="button"
+                  onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('announcements:open', { detail: { items: anns, id: a.announcement_id } })); }}
+                  style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%', textAlign: 'left', padding: '7px 8px', border: 'none', borderRadius: 8, background: a.level === 'important' ? '#FBF5E6' : '#F3F6F1', color: a.level === 'important' ? '#866A2C' : '#4F6449', font: 'inherit', fontSize: 13.5, cursor: 'pointer', marginBottom: 4 }}
+                  data-bell-ann
+                >
+                  <AnnIcon level={a.level} size={15} />
+                  <span style={{ flex: 1, minWidth: 0, color: '#3F3A34', fontWeight: a.seen ? 400 : 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <NotificationList items={items} onRead={markRead} onSelect={select} />
         </div>
       )}

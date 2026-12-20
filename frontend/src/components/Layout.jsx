@@ -8,6 +8,7 @@ import { IconWallet, IconUser, IconLogout, IconChevronDown, IconGear, IconChat }
 import { rememberPage } from '../utils/supportFormat.js';
 import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
 import PolicyGate from './PolicyGate.jsx';
+import { AnnouncementCenter } from './Announcements.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -31,6 +32,8 @@ export default function Layout() {
     <div className="app">
       {/* นโยบายเปลี่ยนเวอร์ชัน: ต้องกดยอมรับก่อนใช้งานต่อ (ผู้ใช้เดิม) */}
       {user && user.policy_ok === false && <PolicyGate onLogout={handleLogout} />}
+      {/* ประกาศจากผู้ดูแล: ป๊อปอัพตอนเปิดแอป (ประกาศที่ยังไม่เห็น) + เปิดจากกระดิ่ง */}
+      <AnnouncementCenter ready={!!user && user.policy_ok !== false} />
 
       {/* ================= HEADER ================= */}
       <header className="topbar">

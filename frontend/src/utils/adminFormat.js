@@ -48,7 +48,28 @@ export const ACTIVITY = {
   owner_email_change: { label: 'เปลี่ยนอีเมลเจ้าของระบบ', tone: 'purple' },
   ticket_status: { label: 'เปลี่ยนสถานะคำร้อง', tone: 'gray' },
   ticket_category: { label: 'แก้หมวดปัญหาของคำร้อง', tone: 'gray' },
+  announcement_create: { label: 'สร้างประกาศ', tone: 'green' },
+  announcement_update: { label: 'แก้ไขประกาศ', tone: 'gray' },
+  announcement_publish: { label: 'เผยแพร่ประกาศ', tone: 'green' },
+  announcement_unpublish: { label: 'ยกเลิกเผยแพร่ประกาศ', tone: 'gold' },
+  announcement_delete: { label: 'ลบประกาศ', tone: 'red' },
 };
+
+// หมวดในหน้าบันทึกกิจกรรม (คีย์ตรงกับ backend services/auditView.js)
+export const ACTIVITY_GROUPS = [
+  ['', 'ทั้งหมด', 'all'],
+  ['users', 'บัญชีผู้ใช้'],
+  ['staff', 'สิทธิ์ผู้ดูแล'],
+  ['username', 'ชื่อผู้ใช้'],
+  ['ticket', 'คำร้อง'],
+  ['announcement', 'ประกาศ'],
+  ['owner', 'เจ้าของระบบ'],
+];
+export const ROLE_TH = { owner: 'เจ้าของ', admin: 'แอดมิน', script: 'สคริปต์ในเครื่อง' };
+
+// วันที่ (key สำหรับจัดกลุ่ม) และเวลา ตามเวลาไทย
+export const thDayKey = (v) => new Date(new Date(v).getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+export const thTime = (v) => new Date(new Date(v).getTime() + 7 * 3600 * 1000).toISOString().slice(11, 16);
 
 export function activityText(a) {
   const meta = ACTIVITY[a.kind] || { label: a.kind, tone: 'gray' };
@@ -58,7 +79,7 @@ export function activityText(a) {
     const parts = [];
     if (a.target_email) parts.push(a.target_email);
     if (a.actor_email) parts.push(`โดย ${a.actor_email}`);
-    if (a.reason) parts.push(String(a.kind).startsWith('username_') && /->/.test(a.reason) ? a.reason.replace('->', '→') : `เหตุผล: ${a.reason}`);
+    if (a.reason) parts.push(/^(username|ticket)_/.test(String(a.kind)) && /->/.test(a.reason) ? a.reason.replace('->', '→') : String(a.kind).startsWith('announcement_') ? `“${a.reason}”` : `เหตุผล: ${a.reason}`);
     detail = parts.join(' · ');
   }
   return { ...meta, detail };
