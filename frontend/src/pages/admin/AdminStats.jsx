@@ -159,9 +159,10 @@ function AiTab({ d }) {
         </div>
         <div className="st-box">
           <div className="st-ct">ใครเป็นผู้ตอบ</div>
+          {/* Gemini ปิดใช้แล้ว: แสดงเฉพาะเมื่อช่วงที่เลือกมีข้อมูลเก่าที่เคยใช้ */}
           <Split parts={[
             { label: 'Typhoon', n: resp.typhoon, color: C.green, suffix: true },
-            { label: 'Gemini (สำรอง)', n: resp.gemini, color: C.blue, suffix: true },
+            ...(resp.gemini ? [{ label: 'Gemini (สำรอง)', n: resp.gemini, color: C.blue, suffix: true }] : []),
             { label: 'กฎ / แม่แบบ', n: resp.rules, color: C.gray, suffix: true },
           ]} />
           <div className="st-ct st-sub">ช่องที่ผู้ใช้แก้บ่อย<small>จากการ์ดยืนยัน</small></div>
