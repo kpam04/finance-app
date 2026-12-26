@@ -120,6 +120,11 @@ export const api = {
   adminTicketCategory: (id, category) => request(`/admin/tickets/${id}/category`, { method: 'PUT', body: { category } }),
   adminOverview: () => request('/admin/overview'),
   // ประกาศ: แอดมิน
+  // ผู้ช่วยการเงิน (แชต)
+  getChat: () => request('/chat'),
+  sendChat: (text, signal) => request('/chat', { method: 'POST', body: { text }, signal }),
+  rateChat: (id, rating) => request(`/chat/${id}/rate`, { method: 'POST', body: { rating } }),
+  clearChat: () => request('/chat', { method: 'DELETE' }),
   adminAudit: (params) => request('/admin/audit', { params }), // params: group, actor, days, q, page
   adminStatsAi: (range) => request('/admin/stats/ai', { params: { range } }), // range: 7 | 30 | all
   adminStatsTickets: (range) => request('/admin/stats/tickets', { params: { range } }),

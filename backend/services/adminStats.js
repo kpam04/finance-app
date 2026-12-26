@@ -4,7 +4,7 @@
 const TH_OFFSET_MS = 7 * 3600 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
 const RANGES = { 7: 7, 30: 30 };
-const AI_TASKS = ['parse-text', 'parse-receipt', 'plan-advice', 'ticket-classify'];
+const AI_TASKS = ['parse-text', 'parse-receipt', 'plan-advice', 'ticket-classify', 'chat'];
 const PARSE_TASKS = ['parse-text', 'parse-receipt'];
 const REJECT_CODES = ['QUOTA', 'BUSY_LOCAL']; // ถูกปฏิเสธก่อนเรียกบริการ AI (โควตา/คิวเต็ม) ไม่นับเป็นการเรียกที่ล้มเหลว
 const EDIT_FIELDS = [['category', 'editedCategory'], ['note', 'editedNote'], ['amount', 'editedAmount'], ['date', 'editedDate']];
@@ -57,7 +57,7 @@ const bucketIndex = (bs, d) => {
 
 // ผู้ตอบของคำขอที่สำเร็จ: อ่านใบเสร็จดูจาก engine / อื่น ๆ ดูจากชื่อโมเดล (ค่าเริ่มต้น Typhoon) / rules-text = กฎ
 const responderOf = (e) => {
-  if (kindOf(e) === 'rules-text') return 'rules';
+  if (kindOf(e) === 'rules-text' || kindOf(e) === 'chat-rules') return 'rules';
   const name = `${e.engine || ''} ${e.model || ''}`.toLowerCase();
   return name.includes('gemini') ? 'gemini' : 'typhoon';
 };
@@ -99,7 +99,7 @@ function aiSummary(events, tickets, { since = null, now = Date.now() } = {}) {
     if (PARSE_TASKS.includes(kind)) {
       const c = sum(ok, 'confirmed');
       row.accuracy = { pct: pct(sum(ok, 'confirmedUnedited'), c), basis: 'unedited', n: c };
-    } else if (kind === 'plan-advice') {
+    } else if (kind === 'plan-advice' || kind === 'chat') {
       const up = sum(ok, 'ratedUp');
       const down = sum(ok, 'ratedDown');
       row.accuracy = { pct: pct(up, up + down), basis: 'liked', n: up + down };
@@ -111,7 +111,7 @@ function aiSummary(events, tickets, { since = null, now = Date.now() } = {}) {
 
   const resp = { typhoon: 0, gemini: 0, rules: 0 };
   okRows.forEach((e) => { resp[responderOf(e)] += 1; });
-  resp.rules = events.filter((e) => kindOf(e) === 'rules-text').length;
+  resp.rules = events.filter((e) => ['rules-text', 'chat-rules'].includes(kindOf(e))).length;
 
   const edits = EDIT_FIELDS.map(([field, k]) => ({ field, count: sum(parseOk, k), pct: pct(sum(parseOk, k), confirmed) }));
 

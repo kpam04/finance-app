@@ -1,0 +1,95 @@
+// เข้าใจคำถามของผู้ใช้: กฎจับคำก่อน (เร็ว ไม่ส่งข้อมูลออก ไม่นับโควตา) ถ้าไม่เข้าใจจึงให้ AI แปลงเป็นคำสั่ง
+// ผลลัพธ์ = { intent, category (ชื่อหมวด|null), period } — AI ไม่เคยเห็นตัวเลขหรือรายการของผู้ใช้ ตัวเลขทั้งหมดคำนวณในระบบ
+const { chatJSON } = require('../ai/aiClient');
+const { todayParts, KEYS, isMonthKey } = require('./periods');
+
+const INTENTS = ['budget', 'spend', 'income', 'compare', 'rank', 'top_items', 'not_yet', 'out_of_scope', 'smalltalk'];
+
+const MONTHS = [
+  ['มกราคม', 'มกรา', 'ม.ค.'], ['กุมภาพันธ์', 'กุมภา', 'ก.พ.'], ['มีนาคม', 'มีนา', 'มี.ค.'], ['เมษายน', 'เมษา', 'เม.ย.'],
+  ['พฤษภาคม', 'พฤษภา', 'พ.ค.'], ['มิถุนายน', 'มิถุนา', 'มิ.ย.'], ['กรกฎาคม', 'กรกฏาคม', 'กรกฎา', 'กรกฏา', 'ก.ค.'], ['สิงหาคม', 'สิงหา', 'ส.ค.'],
+  ['กันยายน', 'กันยา', 'ก.ย.'], ['ตุลาคม', 'ตุลา', 'ต.ค.'], ['พฤศจิกายน', 'พฤศจิกา', 'พฤศจิ', 'พ.ย.'], ['ธันวาคม', 'ธันวา', 'ธ.ค.'],
+];
+// คำที่คนมักใช้แทนชื่อหมวด (ใช้เฉพาะเมื่อผู้ใช้มีหมวดชื่อนั้นจริง)
+const ALIASES = { อาหาร: ['กินข้าว', 'ค่าข้าว', 'ค่ากิน', 'ของกิน'], เดินทาง: ['ค่ารถ', 'น้ำมัน', 'แท็กซี่', 'ค่าวิน'] };
+
+const clean = (s) => String(s || '').toLowerCase().replace(/[?？!.,，、"'“”]/g, ' ').replace(/\s+/g, ' ').trim();
+
+function findPeriod(t, now) {
+  if (/วันนี้/.test(t)) return 'today';
+  if (/เมื่อวาน/.test(t)) return 'yesterday';
+  if (/(สัปดาห์|อาทิตย์|วีค)\s*(ที่แล้ว|ก่อน|ที่ผ่านมา)/.test(t)) return 'last_week';
+  if (/(สัปดาห์|อาทิตย์|วีค)\s*นี้/.test(t)) return 'this_week';
+  if (/เดือน\s*(ที่แล้ว|ก่อน|ที่ผ่านมา)/.test(t)) return 'last_month';
+  if (/ปี\s*นี้/.test(t)) return 'this_year';
+  const nt = todayParts(now);
+  for (let i = 0; i < 12; i += 1) {
+    if (MONTHS[i].some((w) => t.includes(w))) {
+      const m = i + 1;
+      const y = m > nt.m ? nt.y - 1 : nt.y; // เดือนที่ยังไม่ถึงในปีนี้ = ปีที่แล้ว
+      return `${y}-${String(m).padStart(2, '0')}`;
+    }
+  }
+  return null; // ไม่ระบุ = เดือนนี้
+}
+
+function findCategory(t, categories) {
+  const names = [...new Set(categories.map((c) => c.name))].sort((a, b) => b.length - a.length);
+  const hit = names.find((n) => n && t.includes(n.toLowerCase()));
+  if (hit) return hit;
+  for (const [name, words] of Object.entries(ALIASES)) {
+    if (names.includes(name) && words.some((w) => t.includes(w))) return name;
+  }
+  return null;
+}
+
+// กฎจับคำ: คืนผล หรือ null ถ้าไม่แน่ใจ (ให้ AI ช่วยต่อ)
+function understandByRules(text, categories = [], now = Date.now()) {
+  const t = clean(text);
+  if (!t) return null;
+  const period = findPeriod(t, now);
+  const category = findCategory(t, categories);
+  const base = { category, period: period || 'this_month' };
+  if (/^(สวัสดี|หวัดดี|ดีจ้า|ดีค่ะ|ดีครับ|hello|hi(?![a-z]))|^(ขอบคุณ|ขอบใจ|thank)/.test(t)) return { intent: 'smalltalk', ...base, small: /^(ขอบ|thank)/.test(t) ? 'thanks' : 'hello' };
+  if (/ซื้อ.{0,30}(ได้ไหม|ได้มั้ย|ไหวไหม|ไหวมั้ย|ดีไหม|ดีมั้ย)|ผ่อน|ทำไม|ควรลด|ต้องลด|ลดอะไร|ประหยัด|เป้าหมาย|ออมเงิน|เก็บเงิน/.test(t)) return { intent: 'not_yet', ...base };
+  if (/งบ/.test(t) && !/งบ.{0,6}(ไหน|อะไร).{0,8}(เยอะ|มาก|สุด)/.test(t)) return { intent: 'budget', ...base };
+  if (/เทียบ|เปรียบเทียบ|ต่างจาก|มากกว่าเดือน|น้อยกว่าเดือน|เพิ่มขึ้นไหม|ลดลงไหม|ใช้มากขึ้น|ใช้น้อยลง/.test(t)) {
+    // "เทียบเดือนที่แล้ว" = เดือนนี้เทียบกับเดือนที่แล้ว (ช่วงที่พูดถึงคือช่วงที่ใช้เทียบ)
+    const cur = { last_month: 'this_month', last_week: 'this_week', yesterday: 'today' }[base.period] || base.period;
+    return { intent: 'compare', ...base, period: cur };
+  }
+  if (/แพงสุด|แพงที่สุด|รายการ.{0,10}(ใหญ่|เยอะ|มาก)(ที่)?สุด|จ่าย.{0,6}(เยอะ|มาก)(ที่)?สุด.{0,6}(ครั้ง|รายการ)/.test(t)) return { intent: 'top_items', ...base };
+  if (/หมวด.{0,10}(ไหน|อะไร).{0,12}(เยอะ|มาก|สุด)|อันดับ|ใช้.{0,6}(อะไร|ไหน).{0,6}(เยอะ|มาก)(ที่)?สุด|เงินหมดไปกับอะไร/.test(t)) return { intent: 'rank', ...base };
+  if (/รายรับ|รายได้|ได้เงิน|เงินเข้า/.test(t)) return { intent: 'income', ...base };
+  if (/(ใช้|จ่าย|หมด|รายจ่าย|ค่า).{0,24}(เท่าไหร่|เท่าไร|กี่บาท|ไปแล้ว|ทั้งหมด|รวม)|^รายจ่าย|ยอดใช้จ่าย/.test(t)) return { intent: 'spend', ...base };
+  if (category && /(เท่าไหร่|เท่าไร|กี่บาท)/.test(t)) return { intent: 'spend', ...base };
+  return null;
+}
+
+const SYSTEM = `คุณเป็นตัวแปลงคำถามภาษาไทยเรื่องการเงินส่วนตัวให้เป็นคำสั่ง JSON เท่านั้น ห้ามตอบคำถาม ห้ามเดาตัวเลข
+ตอบเป็น JSON เดียว: {"intent": "...", "category": "...หรือ null", "period": "..."}
+intent เลือก 1 อย่าง:
+- budget = ถามงบคงเหลือ / งบพอไหม
+- spend = ถามยอดใช้จ่าย (รวม หรือรายหมวด)
+- income = ถามรายรับ
+- compare = เทียบยอดใช้จ่ายกับช่วงก่อนหน้า
+- rank = หมวดไหนใช้มากที่สุด / อันดับหมวด
+- top_items = รายการที่แพงที่สุด
+- not_yet = ถามว่าซื้อของได้ไหม ผ่อน ทำไมใช้เยอะ ควรลดอะไร เป้าหมายออม
+- out_of_scope = เรื่องอื่นที่ไม่เกี่ยวกับรายรับรายจ่ายของผู้ใช้
+category = ชื่อหมวดจากรายการที่ให้ (เขียนให้ตรงทุกตัวอักษร) หรือ null ถ้าไม่ได้ระบุหรือไม่ตรงหมวดไหน
+period เลือก: today, yesterday, this_week, last_week, this_month, last_month, this_year หรือ YYYY-MM ถ้าระบุเดือน (ไม่ระบุ = this_month)`;
+
+// ให้ AI แปลงคำถาม (ส่งเฉพาะคำถามที่ปิดข้อมูลแล้ว + ชื่อหมวด + วันที่วันนี้)
+async function understandByAi(text, categories = [], { now = Date.now(), timeoutMs = 15000, chat = chatJSON } = {}) {
+  const names = [...new Set(categories.map((c) => c.name))].slice(0, 60);
+  const t = todayParts(now);
+  const user = `วันนี้: ${t.y}-${String(t.m).padStart(2, '0')}-${String(t.d).padStart(2, '0')}\nหมวดของผู้ใช้: ${names.join(', ') || '-'}\nคำถาม: ${text}`;
+  const { json, model } = await chat({ system: SYSTEM, user, temperature: 0, maxTokens: 120, timeoutMs });
+  const intent = json && INTENTS.includes(json.intent) && json.intent !== 'smalltalk' ? json.intent : 'out_of_scope';
+  const category = json && typeof json.category === 'string' && names.includes(json.category) ? json.category : null;
+  const period = json && (KEYS.includes(json.period) || isMonthKey(json.period)) ? json.period : 'this_month';
+  return { spec: { intent, category, period }, model };
+}
+
+module.exports = { understandByRules, understandByAi, INTENTS, clean };

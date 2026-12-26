@@ -60,7 +60,7 @@ const css = `
 
 const C = { green: '#A9C0A2', greenLight: '#B9CCB3', blue: '#9DB4C8', blueLight: '#C9D6E2', gray: '#D6CFC4', red: '#E4BFB4' };
 const RANGES = [['7', '7 วัน'], ['30', '30 วัน'], ['all', 'ทั้งหมด']];
-const TASK_TH = { 'parse-text': ['แปลงข้อความ', 'พิมพ์ / พูด'], 'parse-receipt': ['อ่านใบเสร็จ', 'OCR'], 'plan-advice': ['คำแนะนำหน้าวางแผน', ''], 'ticket-classify': ['จำแนกคำร้อง', ''] };
+const TASK_TH = { 'parse-text': ['แปลงข้อความ', 'พิมพ์ / พูด'], 'parse-receipt': ['อ่านใบเสร็จ', 'OCR'], 'plan-advice': ['คำแนะนำหน้าวางแผน', ''], 'ticket-classify': ['จำแนกคำร้อง', ''], chat: ['ผู้ช่วยแชต', 'เฉพาะคำถามที่ส่งให้ AI'] };
 const BASIS_TH = { unedited: 'ไม่ต้องแก้', liked: 'ชอบ', match: 'ตรงกับแอดมิน' };
 const FIELD_TH = { category: 'หมวด', note: 'บันทึกช่วยจำ', amount: 'ยอดเงิน', date: 'วันที่' };
 const CAT_TH = { ai_misread: 'AI อ่านผิด', bug: 'บั๊ก', ux: 'ใช้งานยาก', feature: 'ฟีเจอร์ใหม่', other: 'อื่น ๆ' };
@@ -293,7 +293,6 @@ export default function AdminStats() {
       </div>
       {error && <div className="alert">{error}</div>}
       {!data ? (!error && <div className="st-box"><div className="st-empty">กำลังโหลด...</div></div>) : tab === 'ai' ? <AiTab d={data} /> : <TicketTab d={data} />}
-      {data && tab === 'ai' && <div className="st-note">"ผู้ช่วยแชต" จะเพิ่มในตารางเมื่อทำฟีเจอร์นี้</div>}
     </div>
   );
 }

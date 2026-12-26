@@ -9,6 +9,7 @@ import { rememberPage } from '../utils/supportFormat.js';
 import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
 import PolicyGate from './PolicyGate.jsx';
 import { AnnouncementCenter } from './Announcements.jsx';
+import ChatAssistant from './ChatAssistant.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -34,6 +35,7 @@ export default function Layout() {
       {user && user.policy_ok === false && <PolicyGate onLogout={handleLogout} />}
       {/* ประกาศจากผู้ดูแล: ป๊อปอัพตอนเปิดแอป (ประกาศที่ยังไม่เห็น) + เปิดจากกระดิ่ง */}
       <AnnouncementCenter ready={!!user && user.policy_ok !== false} />
+      <ChatAssistant user={user} />
 
       {/* ================= HEADER ================= */}
       <header className="topbar">

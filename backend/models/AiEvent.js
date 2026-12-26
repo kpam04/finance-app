@@ -4,8 +4,9 @@ const mongoose = require('mongoose');
 // อัตราสำเร็จ ความหน่วง และอัตราที่ผู้ใช้ต้องแก้ไขรายการที่ AI สกัดได้ (แยกตามฟิลด์)
 const schema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-  kind: { type: String, enum: ['parse-text', 'parse-receipt', 'plan-advice', 'rules-text', 'ticket-classify'], default: 'parse-text' }, // rules-text = ใช้การแยกแบบกฎแทน AI
-  inputSource: { type: String, enum: ['typed', 'voice', 'image', 'plan'], default: 'typed' },
+  kind: { type: String, enum: ['parse-text', 'parse-receipt', 'plan-advice', 'rules-text', 'ticket-classify', 'chat', 'chat-rules'], default: 'parse-text' }, // rules-text = ใช้การแยกแบบกฎแทน AI / chat = ผู้ช่วยแชตเรียก AI / chat-rules = แชตที่กฎเข้าใจเอง
+  inputSource: { type: String, enum: ['typed', 'voice', 'image', 'plan', 'chat'], default: 'typed' },
+  intent: { type: String, default: '' }, // เฉพาะแชต: ประเภทคำถาม (budget, spend, compare, …) ไม่เก็บข้อความ
   model: { type: String, default: '' },
   ok: { type: Boolean, default: true },
   errorCode: { type: String, default: '' },

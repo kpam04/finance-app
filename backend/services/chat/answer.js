@@ -1,0 +1,162 @@
+// คำนวณคำตอบจากฐานข้อมูลของผู้ใช้ (ตัวเลขทุกตัวมาจากที่นี่ ไม่ได้มาจาก AI)
+const mongoose = require('mongoose');
+const Transaction = require('../../models/Transaction');
+const Budget = require('../../models/Budget');
+const { periodOf, previousOf, todayParts, daysLeftInMonth } = require('./periods');
+
+const oid = (id) => new mongoose.Types.ObjectId(String(id));
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const baht = (n) => `฿${Number(round2(n)).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+const SUGGEST_DEFAULT = ['งบเหลือเท่าไหร่', 'เทียบเดือนที่แล้ว', 'หมวดไหนใช้เยอะสุด', 'รายการแพงสุดเดือนนี้'];
+
+async function sumBy(userId, type, p, catId = null) {
+  const match = { user: oid(userId), type, date: { $gte: p.from, $lt: p.to } };
+  if (catId) match.category = oid(catId);
+  const [r] = await Transaction.aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: '$amount' }, n: { $sum: 1 } } }]);
+  return { total: r ? round2(r.total) : 0, n: r ? r.n : 0 };
+}
+
+// งบเดือนปัจจุบัน (สูตรเดียวกับหน้างบ: ส่วนที่จ่ายจากเงินออมไม่กินงบ)
+async function budgetRows(userId, catMap, now) {
+  const t = todayParts(now);
+  const budgets = await Budget.find({ user: userId, month: t.m, year: t.y, stopped: { $ne: true }, enabled: { $ne: false } }).lean();
+  if (!budgets.length) return [];
+  const p = periodOf('this_month', now);
+  const spent = await Transaction.aggregate([
+    { $match: { user: oid(userId), type: 'expense', date: { $gte: p.from, $lt: p.to }, category: { $in: budgets.map((b) => b.category) } } },
+    { $group: { _id: '$category', spent: { $sum: { $subtract: ['$amount', { $ifNull: ['$goal_used', 0] }] } } } },
+  ]);
+  const sm = new Map(spent.map((s) => [String(s._id), s.spent]));
+  return budgets.map((b) => {
+    const s = round2(sm.get(String(b.category)) || 0);
+    const cat = catMap.get(String(b.category));
+    return { category_id: String(b.category), name: cat ? cat.name : 'หมวดที่ถูกลบ', limit: b.amountLimit, spent: s, left: round2(b.amountLimit - s), pct: b.amountLimit > 0 ? Math.round((s / b.amountLimit) * 100) : 0 };
+  }).filter((r) => r.name !== 'หมวดที่ถูกลบ').sort((a, b) => b.pct - a.pct);
+}
+
+/**
+ * spec = { intent, category (ชื่อ), period }
+ * categories = หมวดที่ผู้ใช้เห็น / คืน { text, answer } — text = สรุปเป็นข้อความ (ใช้ในประวัติ), answer = โครงสร้างให้หน้าเว็บวาด
+ */
+async function buildAnswer(userId, spec, categories, now = Date.now()) {
+  const catMap = new Map(categories.map((c) => [String(c._id), c]));
+  const byName = (name, type = 'expense') => categories.find((c) => c.name === name && c.type === type) || categories.find((c) => c.name === name) || null;
+  const cat = spec.category ? byName(spec.category, spec.intent === 'income' ? 'income' : 'expense') : null;
+  const p = periodOf(spec.period, now);
+  const asOf = `ข้อมูลถึงวันนี้`;
+
+  if (spec.intent === 'budget') {
+    const rows = await budgetRows(userId, catMap, now);
+    if (!rows.length) {
+      return { text: 'เดือนนี้ยังไม่ได้ตั้งงบประมาณค่ะ ตั้งงบไว้แล้วผู้ช่วยจะบอกได้ว่าแต่ละหมวดเหลือเท่าไหร่นะคะ', answer: { kind: 'text', action: { to: '/budgets', label: 'ตั้งงบประมาณ' } } };
+    }
+    const dl = daysLeftInMonth(now);
+    const note = `${asOf}${dl > 0 ? ` · เหลืออีก ${dl} วัน` : ' · วันสุดท้ายของเดือน'}`;
+    if (cat) {
+      const r = rows.find((x) => x.category_id === String(cat._id));
+      if (!r) return { text: `หมวด${cat.name}ยังไม่ได้ตั้งงบเดือนนี้ค่ะ`, answer: { kind: 'text', action: { to: '/budgets', label: 'ตั้งงบประมาณ' } } };
+      const over = r.left < 0;
+      return {
+        text: over ? `งบ${r.name}เกินไปแล้ว ${baht(-r.left)}` : `งบ${r.name}เหลือ ${baht(r.left)}`,
+        answer: { kind: 'budget', title: over ? `งบ${r.name}เกินไปแล้ว` : `งบ${r.name}เหลือ`, value: Math.abs(r.left), over, sub: `จาก ${baht(r.limit)} · ใช้ไปแล้ว ${r.pct}%`, pct: r.pct, items: [], note, action: { to: '/budgets', label: 'ดูหน้างบประมาณ' } },
+      };
+    }
+    const limit = rows.reduce((a, r) => a + r.limit, 0);
+    const spent = rows.reduce((a, r) => a + r.spent, 0);
+    const left = round2(limit - spent);
+    const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+    const over = left < 0;
+    return {
+      text: over ? `งบรวมเดือนนี้เกินไปแล้ว ${baht(-left)}` : `งบรวมเดือนนี้เหลือ ${baht(left)}`,
+      answer: { kind: 'budget', title: over ? 'งบรวมเดือนนี้เกินไปแล้ว' : 'งบรวมเดือนนี้เหลือ', value: Math.abs(left), over, sub: `จาก ${baht(limit)} · ใช้ไปแล้ว ${pct}%`, pct, items: rows.slice(0, 3).map((r) => ({ name: r.name, left: r.left, pct: r.pct })), more: Math.max(0, rows.length - 3), note, action: { to: '/budgets', label: 'ดูหน้างบประมาณ' } },
+    };
+  }
+
+  if (spec.intent === 'spend' || spec.intent === 'income') {
+    const type = spec.intent === 'income' ? 'income' : 'expense';
+    const s = await sumBy(userId, type, p, cat && cat._id);
+    const what = type === 'income' ? `รายรับ${cat ? `หมวด${cat.name}` : ''}` : cat ? `ใช้ค่า${cat.name.replace(/^ค่า/, '')}` : 'ใช้จ่ายรวม';
+    const title = `${what}${p.label}`;
+    if (!s.n) return { text: `${title} ยังไม่มีรายการค่ะ`, answer: { kind: 'text', action: { to: '/transactions', label: 'ดูหน้ารายการ' } } };
+    return {
+      text: `${title} ${baht(s.total)}`,
+      answer: { kind: 'amount', title, value: s.total, sub: `จาก ${s.n} รายการ`, note: type === 'expense' ? 'ไม่รวมการออมและการปรับยอด' : '', action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
+    };
+  }
+
+  if (spec.intent === 'compare') {
+    const a = await sumBy(userId, 'expense', p, cat && cat._id);
+    const prev = previousOf(p, now);
+    const b = await sumBy(userId, 'expense', prev, cat && cat._id);
+    const same = prev.sameDays ? await sumBy(userId, 'expense', prev.sameDays, cat && cat._id) : null;
+    const ref = same || b; // เดือนนี้ยังไม่จบ: เทียบกับช่วงวันเดียวกันของเดือนก่อน (ยุติธรรมกว่า)
+    const diff = round2(a.total - ref.total);
+    const what = cat ? `ค่า${cat.name.replace(/^ค่า/, '')}` : 'ใช้จ่าย';
+    const refLabel = same ? `${prev.label} ช่วงเดียวกัน (1–${prev.sameDays.day})` : prev.label;
+    let verdict;
+    if (!ref.total && !a.total) verdict = 'ทั้งสองช่วงยังไม่มีรายการ';
+    else if (!ref.total) verdict = `${refLabel}ไม่มีรายการให้เทียบ`;
+    else if (Math.abs(diff) < 0.005) verdict = 'เท่ากัน';
+    else verdict = `${diff > 0 ? 'มากกว่า' : 'น้อยกว่า'} ${baht(Math.abs(diff))} (${Math.round((Math.abs(diff) / ref.total) * 100)}%)`;
+    return {
+      text: `${what}${p.label} ${baht(a.total)} · ${refLabel} ${baht(ref.total)} · ${verdict}`,
+      answer: {
+        kind: 'compare', title: `${what}${p.label}เทียบ${prev.label}`,
+        rows: [{ label: p.label, value: a.total }, { label: refLabel, value: ref.total }, ...(same ? [{ label: `${prev.label}ทั้งเดือน`, value: b.total, muted: true }] : [])],
+        verdict, up: diff > 0 && ref.total > 0, note: same ? 'เดือนนี้ยังไม่จบ จึงเทียบกับวันที่เดียวกันของเดือนก่อน' : '',
+      },
+    };
+  }
+
+  if (spec.intent === 'rank') {
+    const rows = await Transaction.aggregate([
+      { $match: { user: oid(userId), type: 'expense', date: { $gte: p.from, $lt: p.to } } },
+      { $group: { _id: '$category', total: { $sum: '$amount' } } },
+      { $sort: { total: -1 } },
+    ]);
+    if (!rows.length) return { text: `${p.label}ยังไม่มีรายจ่ายค่ะ`, answer: { kind: 'text' } };
+    const total = rows.reduce((a, r) => a + r.total, 0);
+    const items = rows.slice(0, 3).map((r) => ({ name: (catMap.get(String(r._id)) || { name: 'ไม่มีหมวด' }).name, value: round2(r.total), pct: Math.round((r.total / total) * 100) }));
+    return {
+      text: `${p.label}ใช้มากที่สุด: ${items.map((i, k) => `${k + 1}. ${i.name} ${baht(i.value)}`).join(' ')}`,
+      answer: { kind: 'rank', title: `${p.label}ใช้มากที่สุด ${items.length} อันดับ`, items, note: `รายจ่ายรวม ${baht(total)} · ไม่รวมการออม`, action: { to: '/dashboard', label: 'ดูแดชบอร์ด' } },
+    };
+  }
+
+  if (spec.intent === 'top_items') {
+    const q = { user: userId, type: 'expense', date: { $gte: p.from, $lt: p.to } };
+    if (cat) q.category = cat._id;
+    const rows = await Transaction.find(q).sort({ amount: -1, date: -1 }).limit(3).select('amount date note category').lean();
+    if (!rows.length) return { text: `${p.label}ยังไม่มีรายจ่ายค่ะ`, answer: { kind: 'text' } };
+    const items = rows.map((r) => ({ name: Array.from(String(r.note || '').trim()).slice(0, 40).join('') || (catMap.get(String(r.category)) || { name: '-' }).name, category: (catMap.get(String(r.category)) || { name: '' }).name, date: r.date.toISOString().slice(0, 10), value: round2(r.amount) }));
+    return {
+      text: `รายการแพงสุด${p.label}: ${items.map((i) => `${i.name} ${baht(i.value)}`).join(', ')}`,
+      answer: { kind: 'items', title: `รายจ่ายที่แพงที่สุด${cat ? `หมวด${cat.name}` : ''}${p.label}`, items, action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
+    };
+  }
+
+  if (spec.intent === 'smalltalk') {
+    return spec.small === 'thanks'
+      ? { text: 'ยินดีค่ะ มีอะไรถามเพิ่มได้ตลอดนะคะ', answer: { kind: 'text' } }
+      : { text: 'สวัสดีค่ะ ถามเรื่องงบหรือยอดใช้จ่ายของคุณได้เลยนะคะ', answer: { kind: 'text' } };
+  }
+  if (spec.intent === 'not_yet') {
+    return { text: 'เรื่องนี้ผู้ช่วยยังตอบไม่ได้ค่ะ กำลังพัฒนาเพิ่มอยู่ ตอนนี้ถามเรื่องงบคงเหลือ ยอดใช้จ่าย หรือเทียบกับเดือนก่อนได้นะคะ', answer: { kind: 'text' } };
+  }
+  return { text: 'ขอโทษค่ะ ตอนนี้ผู้ช่วยตอบได้เฉพาะเรื่องรายรับรายจ่ายและงบของคุณ ลองถามแบบด้านล่างได้นะคะ', answer: { kind: 'text' } };
+}
+
+// ปุ่มคำถามแนะนำ: หมวดที่งบใกล้หมด (≥ 80%) ขึ้นก่อน
+async function suggestionsFor(userId, categories, now = Date.now()) {
+  try {
+    const catMap = new Map(categories.map((c) => [String(c._id), c]));
+    const rows = await budgetRows(userId, catMap, now);
+    const hot = rows.find((r) => r.pct >= 80);
+    return hot ? [`งบ${hot.name}เหลือเท่าไหร่`, ...SUGGEST_DEFAULT.slice(1)] : SUGGEST_DEFAULT;
+  } catch {
+    return SUGGEST_DEFAULT;
+  }
+}
+
+module.exports = { buildAnswer, suggestionsFor, SUGGEST_DEFAULT, baht };
