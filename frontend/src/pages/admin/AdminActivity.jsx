@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api.js';
 import { AdminHead } from './adminUi.jsx';
 import { IconMegaphone } from '../../components/Announcements.jsx';
@@ -67,6 +67,7 @@ const ICON = {
   ticket_status: IconInbox, ticket_category: IconInbox,
   announcement_create: IconMegaphone, announcement_update: IconMegaphone, announcement_publish: IconMegaphone, announcement_unpublish: IconMegaphone, announcement_delete: IconMegaphone,
   owner_created: IconUser, owner_password_reset: IconUser, owner_email_change: IconAt,
+  login_ok: IconUser, login_fail: IconShield,
 };
 const DAYS = [['7', '7 วันล่าสุด'], ['30', '30 วันล่าสุด'], ['90', '90 วันล่าสุด'], ['all', 'ทั้งหมด (1 ปี)']];
 
@@ -110,7 +111,7 @@ function Detail({ a, onClose }) {
           <dt>เวลา</dt><dd>{thDate(a.created_at)} · {thTime(a.created_at)} น.</dd>
           <dt>ผู้ทำ</dt><dd><Who a={a} /></dd>
           <dt>เกี่ยวกับ</dt><dd>{a.target_email || '-'}</dd>
-          <dt>{a.action.startsWith('announcement_') ? 'ประกาศ' : /→/.test(reason) ? 'การเปลี่ยนแปลง' : 'เหตุผล'}</dt><dd data-al-reason>{reason || '-'}</dd>
+          <dt>{a.action.startsWith('announcement_') ? 'ประกาศ' : a.action.startsWith('login_') ? 'ผล' : /→/.test(reason) ? 'การเปลี่ยนแปลง' : 'เหตุผล'}</dt><dd data-al-reason>{reason || '-'}</dd>
         </dl>
         <div className="al-ma">
           {a.link && <button type="button" className="btn btn-sm btn-line" onClick={() => navigate(a.link.to)} data-al-link>{a.link.label} <IconChevronRight size={14} /></button>}
@@ -122,7 +123,9 @@ function Detail({ a, onClose }) {
 }
 
 export default function AdminActivity() {
-  const [group, setGroup] = useState('');
+  const [params] = useSearchParams();
+  // เปิดจากลิงก์ "ดูทั้งหมด" ของหน้าอื่นได้ เช่น /admin/activity?group=staff
+  const [group, setGroup] = useState(() => (ACTIVITY_GROUPS.some(([k]) => k && k === params.get('group')) ? params.get('group') : ''));
   const [actor, setActor] = useState('');
   const [days, setDays] = useState('30');
   const [search, setSearch] = useState('');
@@ -193,13 +196,14 @@ export default function AdminActivity() {
         icon={IconActivity}
         title="บันทึกกิจกรรม"
         popId="al-info"
-        info="การกระทำของผู้ดูแลระบบทั้งหมด เช่น ระงับบัญชี อนุมัติชื่อผู้ใช้ เปลี่ยนสถานะคำร้อง และจัดการประกาศ ดูได้อย่างเดียว แก้ไขหรือลบไม่ได้ ระบบเก็บย้อนหลัง 1 ปี กดที่รายการเพื่อดูรายละเอียดเต็ม"
+        info="การกระทำของผู้ดูแลระบบทั้งหมด เช่น ระงับบัญชี อนุมัติชื่อผู้ใช้ เปลี่ยนสถานะคำร้อง จัดการประกาศ และการเข้าสู่ระบบของบัญชีผู้ดูแล ดูได้อย่างเดียว แก้ไขหรือลบไม่ได้ ระบบเก็บย้อนหลัง 1 ปี กดที่รายการเพื่อดูรายละเอียดเต็ม"
         note="ไม่มีข้อมูลการเงินของผู้ใช้ในหน้านี้"
       />
       {error && <div className="alert">{error}</div>}
       <div className="al-card">
         <div className="al-bar">
-          {ACTIVITY_GROUPS.map(([k, label, ck]) => (
+          {/* หมวดที่ไม่มีในตัวเลข = ไม่มีสิทธิ์เห็น (แอดมินไม่เห็นสิทธิ์ผู้ดูแล/เจ้าของระบบ) */}
+          {ACTIVITY_GROUPS.filter(([k, , ck]) => !res || (ck || k) in counts).map(([k, label, ck]) => (
             <button key={k || 'all'} type="button" className={`al-chip${group === k ? ' on' : ''}`} onClick={() => pick(setGroup)(k)} data-al-group={k || 'all'}>
               {label} <i>{counts[ck || k] ?? ''}</i>
             </button>

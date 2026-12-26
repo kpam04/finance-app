@@ -8,7 +8,11 @@ const GROUPS = {
   ticket: ['ticket_status', 'ticket_category'],
   announcement: ['announcement_create', 'announcement_update', 'announcement_publish', 'announcement_unpublish', 'announcement_delete'],
   owner: ['owner_created', 'owner_password_reset', 'owner_email_change'],
+  login: ['login_ok', 'login_fail'],
 };
+// หมวดที่แอดมินไม่เห็น (เห็นเฉพาะเจ้าของ): การเปลี่ยนบทบาท และเรื่องของบัญชีเจ้าของ
+const OWNER_ONLY_GROUPS = ['staff', 'owner'];
+const hiddenGroupsFor = (role) => (role === 'owner' ? [] : OWNER_ONLY_GROUPS);
 
 const LABEL_TH = {
   suspend: 'ระงับบัญชี',
@@ -29,6 +33,8 @@ const LABEL_TH = {
   owner_created: 'ตั้งเจ้าของระบบ',
   owner_password_reset: 'รีเซ็ตรหัสผ่านเจ้าของระบบ',
   owner_email_change: 'เปลี่ยนอีเมลเจ้าของระบบ',
+  login_ok: 'เข้าสู่ระบบ',
+  login_fail: 'เข้าสู่ระบบไม่สำเร็จ',
 };
 
 const ROLE_TH = { owner: 'เจ้าของ', admin: 'แอดมิน', script: 'สคริปต์ในเครื่อง' };
@@ -40,10 +46,13 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * แปลง query เป็นตัวกรอง MongoDB
  * group = หมวด (ไม่ส่ง = ทั้งหมด) / actor = รหัสผู้ดูแล หรือ 'script' / days = 7|30|90|365 (ไม่ส่งหรือ all = ทั้งหมด)
  * q = ค้นหาในอีเมล (ปิดบางส่วน) และรายละเอียด ไม่เกิน 50 ตัวอักษร
+ * hidden = หมวดที่ผู้ดูไม่มีสิทธิ์เห็น (ตัดออกทุกกรณี ส่งมาในชื่อหมวดก็ถือว่าไม่ถูกต้อง)
  * คืน { base (ไม่รวมหมวด ใช้นับจำนวนต่อหมวด), filter (รวมหมวด) } หรือ { error }
  */
-function buildAuditFilter(query = {}, now = Date.now()) {
+function buildAuditFilter(query = {}, now = Date.now(), hidden = []) {
   const base = {};
+  const hiddenActions = hidden.flatMap((g) => GROUPS[g] || []);
+  if (hiddenActions.length) base.action = { $nin: hiddenActions };
   const actor = String(query.actor || '');
   if (actor === 'script') base.actor = null;
   else if (actor) {
@@ -62,7 +71,7 @@ function buildAuditFilter(query = {}, now = Date.now()) {
     base.$or = [{ reason: rx }, { targetEmailMasked: rx }, { actorEmailMasked: rx }];
   }
   const group = String(query.group || '');
-  if (group && !GROUPS[group]) return { error: 'หมวดไม่ถูกต้อง' };
+  if (group && (!GROUPS[group] || hidden.includes(group))) return { error: 'หมวดไม่ถูกต้อง' };
   const filter = group ? { ...base, action: { $in: GROUPS[group] } } : base;
   return { base, filter };
 }
@@ -74,6 +83,7 @@ function detailText(r) {
   const reason = String(r.reason || '');
   if (reason) {
     if (String(r.action).startsWith('announcement_')) parts.push(`"${reason}"`);
+    else if (String(r.action).startsWith('login_')) parts.push(reason);
     else if (/->/.test(reason) && (String(r.action).startsWith('username_') || String(r.action).startsWith('ticket_'))) parts.push(reason.replace('->', '→'));
     else parts.push(`เหตุผล: ${reason}`);
   }
@@ -82,4 +92,4 @@ function detailText(r) {
 
 const roleOf = (r) => (r.actor ? r.actorRole || '' : 'script');
 
-module.exports = { GROUPS, LABEL_TH, ROLE_TH, buildAuditFilter, detailText, roleOf };
+module.exports = { GROUPS, LABEL_TH, ROLE_TH, OWNER_ONLY_GROUPS, hiddenGroupsFor, buildAuditFilter, detailText, roleOf };

@@ -7,12 +7,16 @@ import Avatar from './Avatar.jsx';
 import PolicyGate from './PolicyGate.jsx';
 import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
 import { AnnouncementCenter, IconMegaphone } from './Announcements.jsx';
-import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers, IconInbox, IconActivity } from './PlanIcons.jsx';
+import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers, IconInbox, IconActivity, IconShield } from './PlanIcons.jsx';
 
 // โครงหน้า "จัดการระบบ": แถบบนแบบเดียวกับฝั่งผู้ใช้ (ธีมเดียวกัน) + ปุ่มสลับโหมด "การเงินของฉัน / จัดการระบบ"
 // เมนูที่ยังไม่ได้ทำ (คำร้อง หมวดส่วนกลาง ประกาศ สถิติ บันทึกกิจกรรม บทบาท) จะเพิ่มทีละรอบ
 const css = `
 .adm-nav a { gap: 6px; }
+/* เมนูโหมดจัดการมีหลายปุ่ม: ลดช่องไฟบนจอคอมให้พอดีแถบ */
+@media (min-width: 1025px) { .topbar nav.adm-nav { gap: 2px; padding-left: 14px; } .topbar nav.adm-nav a { padding: 10px 11px; } }
+/* จอคอมขนาดกลาง: ซ่อนไอคอนในเมนู เหลือแต่ชื่อ เพื่อให้ทุกปุ่มอยู่ในแถบโดยไม่ต้องเลื่อน */
+@media (min-width: 1025px) and (max-width: 1439px) { .topbar nav.adm-nav a > svg { display: none; } }
 .adm-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: #D9A48C; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
 `;
 
@@ -62,6 +66,7 @@ export default function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/announcements" data-nav-announcements><IconMegaphone size={15} />ประกาศ</NavLink>
           <NavLink to="/admin/activity" data-nav-activity><IconActivity size={15} />กิจกรรม</NavLink>
+          {user && user.role === 'owner' && <NavLink to="/admin/roles" data-nav-roles><IconShield size={15} />บทบาท</NavLink>}
         </nav>
 
         <div className="user-box">

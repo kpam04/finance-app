@@ -8,6 +8,7 @@ const ACTIONS = [
   'owner_password_reset', 'owner_email_change',
   'ticket_status', 'ticket_category',
   'announcement_create', 'announcement_update', 'announcement_publish', 'announcement_unpublish', 'announcement_delete',
+  'login_ok', 'login_fail', // เฉพาะบัญชีเจ้าของ/แอดมิน
 ];
 
 const schema = new mongoose.Schema({

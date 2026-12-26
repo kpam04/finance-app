@@ -53,6 +53,8 @@ export const ACTIVITY = {
   announcement_publish: { label: 'เผยแพร่ประกาศ', tone: 'green' },
   announcement_unpublish: { label: 'ยกเลิกเผยแพร่ประกาศ', tone: 'gold' },
   announcement_delete: { label: 'ลบประกาศ', tone: 'red' },
+  login_ok: { label: 'เข้าสู่ระบบ', tone: 'gray' },
+  login_fail: { label: 'เข้าสู่ระบบไม่สำเร็จ', tone: 'gold' },
 };
 
 // หมวดในหน้าบันทึกกิจกรรม (คีย์ตรงกับ backend services/auditView.js)
@@ -64,6 +66,7 @@ export const ACTIVITY_GROUPS = [
   ['ticket', 'คำร้อง'],
   ['announcement', 'ประกาศ'],
   ['owner', 'เจ้าของระบบ'],
+  ['login', 'เข้าสู่ระบบ'],
 ];
 export const ROLE_TH = { owner: 'เจ้าของ', admin: 'แอดมิน', script: 'สคริปต์ในเครื่อง' };
 
@@ -79,7 +82,7 @@ export function activityText(a) {
     const parts = [];
     if (a.target_email) parts.push(a.target_email);
     if (a.actor_email) parts.push(`โดย ${a.actor_email}`);
-    if (a.reason) parts.push(/^(username|ticket)_/.test(String(a.kind)) && /->/.test(a.reason) ? a.reason.replace('->', '→') : String(a.kind).startsWith('announcement_') ? `“${a.reason}”` : `เหตุผล: ${a.reason}`);
+    if (a.reason) parts.push(/^(username|ticket)_/.test(String(a.kind)) && /->/.test(a.reason) ? a.reason.replace('->', '→') : String(a.kind).startsWith('announcement_') ? `“${a.reason}”` : String(a.kind).startsWith('login_') ? a.reason : `เหตุผล: ${a.reason}`);
     detail = parts.join(' · ');
   }
   return { ...meta, detail };

@@ -4,9 +4,10 @@ const Ticket = require('../models/Ticket');
 const Announcement = require('../models/Announcement');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
-const { GROUPS, LABEL_TH, ROLE_TH, buildAuditFilter, detailText, roleOf } = require('../services/auditView');
+const { GROUPS, LABEL_TH, ROLE_TH, hiddenGroupsFor, buildAuditFilter, detailText, roleOf } = require('../services/auditView');
 
 // บันทึกกิจกรรมของผู้ดูแล (เจ้าของและแอดมินดูได้อย่างเดียว ไม่มีการแก้หรือลบ) ไม่มีข้อมูลการเงินของผู้ใช้
+// แอดมินไม่เห็นการเปลี่ยนบทบาทและเรื่องของบัญชีเจ้าของ (ทั้งรายการ ตัวเลข รายชื่อผู้ทำ และ CSV)
 const router = express.Router();
 router.use(auth, requireRole('admin', 'owner'));
 
@@ -37,8 +38,9 @@ async function linksFor(rows) {
 }
 
 // รายชื่อผู้ทำสำหรับตัวกรอง (ทุกคนที่เคยมีบันทึก ใช้อีเมลและบทบาทล่าสุด) + สคริปต์ในเครื่องถ้าเคยมี
-async function actorList() {
+async function actorList(match) {
   const rows = await AuditLog.aggregate([
+    { $match: match },
     { $sort: { createdAt: -1 } },
     { $group: { _id: '$actor', email: { $first: '$actorEmailMasked' }, role: { $first: '$actorRole' } } },
   ]);
@@ -48,16 +50,18 @@ async function actorList() {
 }
 
 router.get('/', wrap(async (req, res) => {
-  const f = buildAuditFilter(req.query);
+  const hidden = hiddenGroupsFor(req.userRole);
+  const f = buildAuditFilter(req.query, Date.now(), hidden);
   if (f.error) return bad(res, f.error);
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const groupKeys = Object.keys(GROUPS);
+  const groupKeys = Object.keys(GROUPS).filter((g) => !hidden.includes(g));
+  const visible = hidden.length ? { action: f.base.action } : {};
   const [total, rows, all, perGroup, actors] = await Promise.all([
     AuditLog.countDocuments(f.filter),
     AuditLog.find(f.filter).sort(sortNewest).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
     AuditLog.countDocuments(f.base),
     Promise.all(groupKeys.map((g) => AuditLog.countDocuments({ ...f.base, action: { $in: GROUPS[g] } }))),
-    actorList(),
+    actorList(visible),
   ]);
   const link = await linksFor(rows);
   const counts = { all };
@@ -89,7 +93,7 @@ const csvCell = (v) => {
 
 // ดาวน์โหลด CSV ตามตัวกรองเดียวกับหน้ารายการ (เวลาไทย, UTF-8 + BOM ให้ Excel อ่านภาษาไทยถูก)
 router.get('/export', wrap(async (req, res) => {
-  const f = buildAuditFilter(req.query);
+  const f = buildAuditFilter(req.query, Date.now(), hiddenGroupsFor(req.userRole));
   if (f.error) return bad(res, f.error);
   const total = await AuditLog.countDocuments(f.filter);
   if (total > EXPORT_MAX) return bad(res, `มี ${total.toLocaleString('en-US')} รายการ เกิน ${EXPORT_MAX.toLocaleString('en-US')} รายการต่อไฟล์ กรุณาเลือกช่วงเวลาให้แคบลง`);

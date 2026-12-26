@@ -8,6 +8,7 @@ const Recurring = require('../models/Recurring');
 const auth = require('../middleware/auth');
 const v = require('../utils/userValidation');
 const loginLimiter = require('../services/loginLimiter');
+const { recordAudit } = require('../services/audit');
 const { suspendedPayload } = require('../services/accountStatus');
 const { deleteUserData } = require('../services/accountDeletion');
 const UsernameRequest = require('../models/UsernameRequest');
@@ -143,6 +144,25 @@ router.get('/username-available', async (req, res) => {
 });
 
 // ---------- เข้าสู่ระบบ ----------
+// IP แบบปิดบางส่วน: 203.150.12.34 -> 203.150.x.x / IPv6 เก็บ 2 กลุ่มแรก
+function maskIp(ip) {
+  const s = String(ip || '').replace(/^::ffff:/, '');
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(s)) return s.split('.').slice(0, 2).join('.') + '.x.x';
+  if (s.includes(':')) return s.split(':').slice(0, 2).join(':') + ':…';
+  return s ? '?' : '';
+}
+
+// บันทึกการเข้าสู่ระบบเฉพาะบัญชีเจ้าของ/แอดมิน (ผู้ใช้ทั่วไปไม่บันทึก) บันทึกไม่สำเร็จไม่ขวางการเข้าสู่ระบบ
+async function staffLoginAudit(user, ok, why, req) {
+  if (!user || !['admin', 'owner'].includes(user.role)) return;
+  const ip = maskIp(req.ip);
+  try {
+    await recordAudit({ actor: user, action: ok ? 'login_ok' : 'login_fail', reason: `${why}${ip ? ` · IP ${ip}` : ''}` });
+  } catch (e) {
+    console.error('[audit login]', e.message);
+  }
+}
+
 router.post('/login', async (req, res) => {
   try {
     // เข้าได้ 2 แบบ (แท็บในหน้าเข้าสู่ระบบ): mode = 'username' | 'email'
@@ -180,6 +200,7 @@ router.post('/login', async (req, res) => {
     }
     if (!(await bcrypt.compare(password, user.passwordHash))) {
       const f = loginLimiter.fail(key);
+      await staffLoginAudit(user, false, f.blocked ? 'รหัสผ่านไม่ถูกต้อง (ถูกล็อกชั่วคราว)' : 'รหัสผ่านไม่ถูกต้อง', req);
       if (f.blocked) return blockedReply(f.retryAfterSec);
       // บอกจำนวนครั้งที่เหลือเมื่อเหลือไม่เกิน 2 ครั้ง (ก่อนถูกล็อก 15 นาที)
       const left = f.remaining <= 2 ? ` (ลองได้อีก ${f.remaining} ครั้ง)` : '';
@@ -191,6 +212,7 @@ router.post('/login', async (req, res) => {
     if (user.status === 'suspended') return res.status(403).json(suspendedPayload(user));
 
     await User.updateOne({ _id: user._id }, { $set: { lastActiveAt: new Date() } });
+    await staffLoginAudit(user, true, 'สำเร็จ', req);
 
     res.json({
       success: true,

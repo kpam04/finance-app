@@ -97,6 +97,7 @@ const wrap = (fn) => async (req, res) => {
 //  signups_monthly = ผู้สมัครรายเดือนย้อนหลัง 12 เดือน (นับตามเวลาไทย) / recent = กิจกรรมล่าสุด (สมัครสมาชิก + การกระทำของผู้ดูแล)
 //  แอดมินไม่เห็นการเปลี่ยนบทบาท (เพิ่ม/ลดผู้ดูแล) ในกิจกรรมล่าสุด เห็นเฉพาะเจ้าของ
 const ROLE_ACTIONS = ['promote_admin', 'demote_admin', 'owner_created', 'owner_password_reset', 'owner_email_change'];
+const LOGIN_ACTIONS = ['login_ok', 'login_fail'];
 const thMonthKey = (d) => new Date(new Date(d).getTime() + TH_OFFSET_MS).toISOString().slice(0, 7);
 
 router.get('/overview', wrap(async (req, res) => {
@@ -117,7 +118,8 @@ router.get('/overview', wrap(async (req, res) => {
   });
 
   const isOwner = req.userRole === 'owner';
-  const auditQ = isOwner ? {} : { action: { $nin: ROLE_ACTIONS } };
+  // การเข้าสู่ระบบไม่แสดงในกิจกรรมล่าสุด (ดูได้ในหน้าบันทึกกิจกรรม) / แอดมินไม่เห็นเรื่องบทบาท
+  const auditQ = { action: { $nin: isOwner ? LOGIN_ACTIONS : [...ROLE_ACTIONS, ...LOGIN_ACTIONS] } };
   await support.housekeep();
   const [total, suspended, active7, pendingNames, newest, audits, openTickets] = await Promise.all([
     User.countDocuments({}),
