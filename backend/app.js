@@ -78,6 +78,7 @@ function createApp({ env = process.env, mount } = {}) {
   app.use('/api/recurring', require('./routes/recurring'));
   app.use('/api/admin/announcements', require('./routes/adminAnnouncements')); // ต้องมาก่อน /api/admin
   app.use('/api/admin/audit', require('./routes/adminAudit')); // ต้องมาก่อน /api/admin
+  app.use('/api/admin/stats', require('./routes/adminStats')); // ต้องมาก่อน /api/admin
   app.use('/api/admin', require('./routes/admin'));
   app.use('/api/announcements', require('./routes/announcements'));
   app.use('/api/ai', require('./routes/ai'));

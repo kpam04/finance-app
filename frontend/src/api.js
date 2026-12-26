@@ -121,6 +121,10 @@ export const api = {
   adminOverview: () => request('/admin/overview'),
   // ประกาศ: แอดมิน
   adminAudit: (params) => request('/admin/audit', { params }), // params: group, actor, days, q, page
+  adminStatsAi: (range) => request('/admin/stats/ai', { params: { range } }), // range: 7 | 30 | all
+  adminStatsTickets: (range) => request('/admin/stats/tickets', { params: { range } }),
+  exportStatsAiCsv: (range) => download('/admin/stats/ai/export', { range }),
+  exportStatsTicketsCsv: (range) => download('/admin/stats/tickets/export', { range }),
   exportAuditCsv: (params) => download('/admin/audit/export', params),
   adminAnnouncements: () => request('/admin/announcements'),
   adminCreateAnnouncement: (data) => request('/admin/announcements', { method: 'POST', body: data }),

@@ -7,7 +7,7 @@ import Avatar from './Avatar.jsx';
 import PolicyGate from './PolicyGate.jsx';
 import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
 import { AnnouncementCenter, IconMegaphone } from './Announcements.jsx';
-import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers, IconInbox, IconActivity, IconShield } from './PlanIcons.jsx';
+import { IconWallet, IconUser, IconLogout, IconChevronDown, IconHome, IconUsers, IconInbox, IconActivity, IconShield, IconChart } from './PlanIcons.jsx';
 
 // โครงหน้า "จัดการระบบ": แถบบนแบบเดียวกับฝั่งผู้ใช้ (ธีมเดียวกัน) + ปุ่มสลับโหมด "การเงินของฉัน / จัดการระบบ"
 // เมนูที่ยังไม่ได้ทำ (คำร้อง หมวดส่วนกลาง ประกาศ สถิติ บันทึกกิจกรรม บทบาท) จะเพิ่มทีละรอบ
@@ -66,6 +66,7 @@ export default function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/announcements" data-nav-announcements><IconMegaphone size={15} />ประกาศ</NavLink>
           <NavLink to="/admin/activity" data-nav-activity><IconActivity size={15} />กิจกรรม</NavLink>
+          <NavLink to="/admin/stats" data-nav-stats><IconChart size={15} />สถิติ</NavLink>
           {user && user.role === 'owner' && <NavLink to="/admin/roles" data-nav-roles><IconShield size={15} />บทบาท</NavLink>}
         </nav>
 
