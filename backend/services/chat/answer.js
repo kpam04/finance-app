@@ -3,6 +3,9 @@ const mongoose = require('mongoose');
 const Transaction = require('../../models/Transaction');
 const Budget = require('../../models/Budget');
 const { periodOf, previousOf, todayParts, daysLeftInMonth } = require('./periods');
+const afford = require('./afford');
+const { balanceBefore, nextMonthStart } = require('../balance');
+const { spendableFor } = require('../spendable');
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -135,6 +138,23 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
       answer: { kind: 'items', title: `รายจ่ายที่แพงที่สุด${cat ? `หมวด${cat.name}` : ''}${p.label}`, items, action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
     };
   }
+
+  if (spec.intent === 'balance') {
+    // เงินคงเหลือ = สูตรเดียวกับการ์ดเงินคงเหลือในแดชบอร์ด (ยอดสะสมทุกรายการถึงสิ้นเดือนนี้)
+    const bal = round2(await balanceBefore(userId, nextMonthStart(now)));
+    let sp = null;
+    try { sp = await spendableFor(userId, { now }); } catch { sp = null; }
+    const rows = sp && sp.has_budget ? [{ label: 'เงินที่ใช้ได้ตามงบเดือนนี้', value: sp.available }] : [];
+    return {
+      text: `เงินคงเหลือตอนนี้ ${baht(bal)}`,
+      answer: { kind: 'amount', title: 'เงินคงเหลือตอนนี้', value: bal, sub: rows.length ? `เงินที่ใช้ได้ตามงบเดือนนี้ ${baht(rows[0].value)}` : '', note: 'ยอดสะสมจากทุกรายการที่บันทึก (ตรงกับการ์ดเงินคงเหลือในแดชบอร์ด) ถ้าไม่ตรงกับเงินจริง กดปรับยอดได้ที่แดชบอร์ด', action: { to: '/dashboard', label: 'ดูแดชบอร์ด' } },
+    };
+  }
+  if (spec.intent === 'buy' || spec.intent === 'installment_new') {
+    const q = { ...afford.readPurchase(spec.text || ''), category: cat && cat.type === 'expense' ? cat : null };
+    return spec.intent === 'buy' ? afford.answerBuy(userId, q, categories, now) : afford.answerInstallmentNew(userId, q, categories, now);
+  }
+  if (spec.intent === 'installments') return afford.answerInstallments(userId, spec.text || '', now);
 
   if (spec.intent === 'smalltalk') {
     return spec.small === 'thanks'

@@ -35,11 +35,11 @@ const tomorrow = () => {
 const IconLock = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
 );
-export default function GoalModal({ goal, reopen = false, onClose, onSaved }) {
+export default function GoalModal({ goal, draft = null, reopen = false, onClose, onSaved }) {
   const editing = !!goal;
   const depositMode = editing && !reopen; // แก้ไขเป้าที่กำลังออม: ล็อกยอดที่ออมแล้ว + ออมเพิ่ม
-  const [name, setName] = useState(editing ? goal.name : '');
-  const [target, setTarget] = useState(editing ? String(goal.target_amount) : '');
+  const [name, setName] = useState(editing ? goal.name : (draft && draft.name) || ''); // draft = ค่าที่ผู้ช่วยแชตเติมให้
+  const [target, setTarget] = useState(editing ? String(goal.target_amount) : draft && draft.target ? String(draft.target) : '');
   const [saved, setSaved] = useState(editing ? String(goal.saved_amount) : '');
   const current = editing ? Number(goal.saved_amount) || 0 : 0; // ยอดปัจจุบัน (ล็อก)
   const [add, setAdd] = useState('');

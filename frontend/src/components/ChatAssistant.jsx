@@ -67,6 +67,21 @@ const css = `
 .ca-send { flex: 0 0 auto; width: 40px; height: 40px; border: 0; border-radius: 10px; background: var(--primary, #8FA58A); color: #fff; display: grid; place-items: center; cursor: pointer; }
 .ca-send:disabled { opacity: .5; cursor: default; }
 .ca-err { padding: 4px 14px 0; font-size: 12px; color: #A65A4F; }
+.ca-bot.lv { position: relative; padding-left: 16px; }
+.ca-bot.lv::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--lv, #9DB894); }
+.ca-lv { display: inline-block; margin-bottom: 4px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.ca-lv.ok { background: #E6EFE2; color: #4F7A4A; } .ca-lv.near { background: #F7EDCB; color: #B08900; } .ca-lv.hit { background: #FBE3CF; color: #D0661A; } .ca-lv.over { background: #F8DDE4; color: #B8304F; }
+.ca-h { margin: 2px 0 4px; font-size: 15px; font-weight: 700; }
+.ca-alt { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #FAF7F2; font-size: 12.5px; }
+.ca-tb { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12.5px; }
+.ca-tb th { padding: 4px; font-size: 11.5px; font-weight: 600; color: #9a9184; text-align: right; }
+.ca-tb td { padding: 6px 4px; border-top: 1px solid #F1ECE3; text-align: right; white-space: nowrap; }
+.ca-tb th:first-child, .ca-tb td:first-child { text-align: left; white-space: normal; }
+.ca-tb td small { display: block; font-size: 11px; color: #9a9184; }
+.ca-tb td small.due { color: #B08900; }
+.ca-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
+.ca-bar2 { position: relative; height: 7px; margin: 6px 0 3px; overflow: hidden; border-radius: 4px; background: #F1ECE3; }
+.ca-bar2 i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
 @media (max-width: 600px) {
   .ca-fab { right: 16px; bottom: 16px; width: 52px; height: 52px; }
   body.ca-has-fab .content { padding-bottom: 76px; } /* เลื่อนถึงท้ายหน้าแล้วปุ่มลอยไม่บังปุ่มสุดท้าย */
@@ -79,12 +94,14 @@ const baht = (n) => `฿${Number(Math.round((Number(n) + Number.EPSILON) * 100) 
 const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const shortDate = (iso) => { const [, m, d] = String(iso).split('-').map(Number); return m ? `${d} ${TH_M[m - 1]}` : ''; };
 const barTone = (pct) => (pct > 100 ? 'over' : pct >= 80 ? 'warn' : '');
+const LV = { ok: '#9DB894', near: '#EBC345', hit: '#EE8A3C', over: '#D45C78' };
 let seq = 0;
 const localId = () => `local-${++seq}`;
 
 function Answer({ m, onAction }) {
   const a = m.answer || { kind: 'text' };
-  const action = a.action && <button type="button" className="ca-act" onClick={() => onAction(a.action.to)} data-ca-action>{a.action.label}</button>;
+  const acts = [...(a.action ? [a.action] : []), ...(a.actions || [])];
+  const action = acts.length > 0 && <div>{acts.map((x) => <button type="button" key={x.label} className="ca-act" style={{ marginRight: 6 }} onClick={() => onAction(x)} data-ca-action>{x.label}</button>)}</div>;
   const note = a.note && <div className="ca-note">{a.note}</div>;
   if (a.kind === 'budget') {
     return (
@@ -140,6 +157,61 @@ function Answer({ m, onAction }) {
       </>
     );
   }
+  if (a.kind === 'afford') {
+    const b = a.bar;
+    return (
+      <>
+        {a.level_label && <span className={`ca-lv ${a.level}`} data-ca-level={a.level}>{a.level_label}</span>}
+        <div className="ca-h">{a.title}</div>
+        {a.sub && <div className="ca-sub">{a.sub}</div>}
+        {(a.rows || []).map((r) => <div className="ca-row" key={r.label}><span>{r.label}</span><b>{baht(r.value)}{r.extra ? ` (${r.extra})` : ''}</b></div>)}
+        {b && b.limit > 0 && (
+          <div className="ca-bar2" title="ส่วนสีอ่อน = ราคาที่จะซื้อ">
+            <i style={{ left: 0, width: `${Math.min(100, (b.used / b.limit) * 100)}%`, background: '#9DB894' }} />
+            <i style={{ left: `${Math.min(100, (b.used / b.limit) * 100)}%`, width: `${Math.max(0, Math.min(100 - (b.used / b.limit) * 100, (b.add / b.limit) * 100))}%`, background: '#C7D8C1' }} />
+          </div>
+        )}
+        {a.alt && <div className="ca-alt">{a.alt}</div>}
+        {note}{action}
+      </>
+    );
+  }
+  if (a.kind === 'installment_options') {
+    return (
+      <>
+        <div className="ca-h">{a.title}</div>
+        <div className="ca-sub">{a.sub}</div>
+        <table className="ca-tb">
+          <thead><tr><th>จำนวนงวด</th><th>งวดละ</th>{a.options.some((o) => o.load_pct !== null) && <th>ภาระผ่อนรวม</th>}</tr></thead>
+          <tbody>{a.options.map((o) => (
+            <tr key={o.months} data-ca-option={o.months}><td>{o.months} งวด</td><td>{baht(o.per)}</td>{o.load_pct !== null && <td><span className="ca-dot" style={{ background: LV[o.level] }} />{o.load_pct}%</td>}</tr>
+          ))}</tbody>
+        </table>
+        {a.alt && <div className="ca-alt">{a.alt}</div>}
+        {note}{action}
+      </>
+    );
+  }
+  if (a.kind === 'installments') {
+    return (
+      <>
+        <div className="ca-sub">{a.title}</div>
+        <div className="ca-big" data-ca-value>{baht(a.value)}</div>
+        <div className="ca-sub">{a.sub}</div>
+        {a.rows.length > 0 && (
+          <table className="ca-tb">
+            <thead><tr><th>รายการ</th><th>งวดละ</th><th>เหลือ</th></tr></thead>
+            <tbody>{a.rows.map((r) => (
+              <tr key={r.name}><td>{r.name}<small className={r.due ? 'due' : ''}>{r.due ? (r.due.overdue ? 'เลยกำหนดแล้ว' : `ครบกำหนด ${shortDate(r.due.date)}`) : [r.channel, r.last_month && `หมด ${r.last_month}`].filter(Boolean).join(' · ')}</small></td><td>{baht(r.per)}</td><td>{r.left_count} งวด</td></tr>
+            ))}</tbody>
+          </table>
+        )}
+        {a.more > 0 && <div className="ca-sub">และอีก {a.more} รายการ</div>}
+        {note}{action}
+      </>
+    );
+  }
+  if (a.kind === 'text_title') return <><div className="ca-h">{a.title}</div>{a.sub && <div className="ca-sub">{a.sub}</div>}{note}{action}</>;
   return <><div className="ca-t">{m.text}</div>{note}{action}</>;
 }
 
@@ -248,9 +320,11 @@ export default function ChatAssistant({ user }) {
     }
   };
 
-  const onAction = (to) => {
+  // ปุ่มต่อยอด: ask = ถามต่อในแชต (เช่น "ดูแบบผ่อน") / ไม่งั้นเปิดหน้านั้น (state = เติมค่าในฟอร์มให้ ระบบไม่บันทึกเอง)
+  const onAction = (x) => {
+    if (x.ask) { send(x.ask); return; }
     if (window.matchMedia && window.matchMedia('(max-width: 600px)').matches) setOpen(false);
-    navigate(to);
+    navigate(x.to, x.state ? { state: x.state } : undefined);
   };
 
   if (!user || user.policy_ok === false || quiet) return null;
@@ -276,7 +350,7 @@ export default function ChatAssistant({ user }) {
                 <div className="ca-wait"><span className="ca-dots"><i /><i /><i /></span>กำลังดูข้อมูลของคุณ… <button type="button" className="ca-cancel" onClick={() => abortRef.current && abortRef.current.abort()} data-chat-cancel>ยกเลิก</button></div>
               </div>
             ) : (
-              <div className={`ca-bot${m.answer && m.answer.notice ? ' notice' : ''}`} key={m.message_id} data-chat-bot={(m.answer && m.answer.kind) || 'text'}>
+              <div className={`ca-bot${m.answer && m.answer.notice ? ' notice' : ''}${m.answer && m.answer.level ? ' lv' : ''}`} style={m.answer && m.answer.level ? { '--lv': LV[m.answer.level] } : undefined} key={m.message_id} data-chat-bot={(m.answer && m.answer.kind) || 'text'}>
                 <Answer m={m} onAction={onAction} />
                 {!m.local && !(m.answer && m.answer.notice) && (
                   <div className="ca-rate">

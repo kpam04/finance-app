@@ -132,7 +132,7 @@ function aprOf(principal, amounts) {
 const thisMonth = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 7);
 const nextMonth = () => { const [y, m] = thisMonth().split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`; };
 
-export default function InstallmentModal({ plan, categories, history = [], burden = null, onCategoryCreated, onClose, onSaved }) {
+export default function InstallmentModal({ plan, draft = null, categories, history = [], burden = null, onCategoryCreated, onClose, onSaved }) {
   const editing = !!plan;
   const locked = editing && plan.has_app_payments;
   const [f, setF] = useState(() => (editing ? {
@@ -142,8 +142,9 @@ export default function InstallmentModal({ plan, categories, history = [], burde
     first_month: plan.first_month, due_day: String(plan.due_day), prepaid_count: String(plan.schedule.filter((s) => s.prepaid).length),
     equal: plan.equal, amounts: plan.schedule.map((s) => String(s.scheduled)),
   } : {
-    name: '', channel: 'spaylater', channel_name: '', category_id: '', price: '', down_payment: '', months: '',
-    per_amount: '', total_payable: '', first_month: nextMonth(), due_day: '', prepaid_count: '0', equal: true, amounts: [],
+    // draft = ค่าที่ผู้ช่วยแชตเติมให้ (ชื่อ ราคา งวด ยอดรวม) ผู้ใช้ตรวจ/แก้แล้วกดบันทึกเอง
+    name: (draft && draft.name) || '', channel: 'spaylater', channel_name: '', category_id: '', price: draft && draft.price ? String(draft.price) : '', down_payment: '', months: draft && draft.months ? String(draft.months) : '',
+    per_amount: '', total_payable: draft && draft.total_payable ? String(draft.total_payable) : '', first_month: nextMonth(), due_day: '', prepaid_count: '0', equal: true, amounts: [],
   }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

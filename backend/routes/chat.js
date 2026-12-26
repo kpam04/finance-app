@@ -99,7 +99,7 @@ router.post('/', perMinute, async (req, res) => {
     }
 
     let reply;
-    if (spec) reply = await buildAnswer(req.userId, spec, cats);
+    if (spec) reply = await buildAnswer(req.userId, { ...spec, text: safe }, cats);
     else if (notice === 'quota') reply = { text: 'วันนี้ใช้ AI ครบแล้วค่ะ พรุ่งนี้ถามได้ใหม่นะคะ ระหว่างนี้ลองถามคำถามด้านล่างได้เลยค่ะ', answer: { kind: 'text', notice: 'quota' } };
     else reply = { text: 'ตอนนี้ผู้ช่วยยังไม่เข้าใจคำถามนี้ หรือระบบ AI ไม่ว่างค่ะ ลองถามแบบด้านล่าง หรือพิมพ์ใหม่อีกครั้งนะคะ', answer: { kind: 'text', notice: 'busy' } };
 

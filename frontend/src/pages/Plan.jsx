@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import InfoTitle from '../components/InfoTitle.jsx';
 import GoalModal from '../components/GoalModal.jsx';
@@ -756,6 +756,7 @@ export default function Plan() {
   const [goalView, setGoalView] = useState('active'); // แท็บเป้าหมายออม: 'active' กำลังออม / 'done' สำเร็จแล้ว
   const [inst, setInst] = useState(null); // ข้อมูลรายการผ่อน (ไม่ขึ้นกับเดือนที่ดู)
   const [instAdd, setInstAdd] = useState(0); // เพิ่มค่า = เปิดฟอร์มเพิ่มรายการผ่อน (ปุ่มที่หัวข้อ)
+  const [instDraft, setInstDraft] = useState(null); // { id, draft } จากผู้ช่วยแชต
   const [instView, setInstView] = useState('active'); // แท็บรายการผ่อน: 'active' กำลังผ่อน / 'done' ผ่อนเสร็จแล้ว
   const [cats, setCats] = useState([]); // หมวดรายจ่าย (ใช้ในฟอร์มรายการผ่อน)
   const navigate = useNavigate();
@@ -834,6 +835,16 @@ export default function Plan() {
       setParams(next, { replace: true });
     }
   };
+
+  // เปิดมาจากปุ่มในผู้ช่วยแชต: เปิดฟอร์มเพิ่มรายการผ่อน / เป้าหมายออม พร้อมค่าที่เติมให้ (ผู้ใช้ตรวจแล้วกดบันทึกเอง)
+  const location = useLocation();
+  useEffect(() => {
+    const c = location.state && location.state.chat;
+    if (!c) return;
+    if (c.open === 'installment') { setInstView('active'); setInstDraft({ id: Date.now(), draft: c.draft || {} }); }
+    if (c.open === 'goal') { setGoalView('active'); setGoalModal({ goal: null, draft: c.draft || {} }); }
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null }); // กดย้อนกลับ/รีเฟรชแล้วไม่เปิดซ้ำ
+  }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     const id = reqId.current + 1;
@@ -1715,6 +1726,7 @@ export default function Plan() {
             onData={(d) => setInst(d)}
             onReload={loadInst}
             addSignal={instAdd}
+            openDraft={instDraft}
           />
         </div>
       )}
@@ -1722,6 +1734,7 @@ export default function Plan() {
       {goalModal && (
         <GoalModal
           goal={goalModal.goal}
+          draft={goalModal.draft || null}
           reopen={!!goalModal.reopen}
           onClose={() => setGoalModal(null)}
           onSaved={async (goal, res) => {

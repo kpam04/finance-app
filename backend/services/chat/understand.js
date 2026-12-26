@@ -3,7 +3,7 @@
 const { chatJSON } = require('../ai/aiClient');
 const { todayParts, KEYS, isMonthKey } = require('./periods');
 
-const INTENTS = ['budget', 'spend', 'income', 'compare', 'rank', 'top_items', 'not_yet', 'out_of_scope', 'smalltalk'];
+const INTENTS = ['budget', 'spend', 'income', 'compare', 'rank', 'top_items', 'balance', 'buy', 'installment_new', 'installments', 'not_yet', 'out_of_scope', 'smalltalk'];
 
 const MONTHS = [
   ['มกราคม', 'มกรา', 'ม.ค.'], ['กุมภาพันธ์', 'กุมภา', 'ก.พ.'], ['มีนาคม', 'มีนา', 'มี.ค.'], ['เมษายน', 'เมษา', 'เม.ย.'],
@@ -51,7 +51,14 @@ function understandByRules(text, categories = [], now = Date.now()) {
   const category = findCategory(t, categories);
   const base = { category, period: period || 'this_month' };
   if (/^(สวัสดี|หวัดดี|ดีจ้า|ดีค่ะ|ดีครับ|hello|hi(?![a-z]))|^(ขอบคุณ|ขอบใจ|thank)/.test(t)) return { intent: 'smalltalk', ...base, small: /^(ขอบ|thank)/.test(t) ? 'thanks' : 'hello' };
-  if (/ซื้อ.{0,30}(ได้ไหม|ได้มั้ย|ไหวไหม|ไหวมั้ย|ดีไหม|ดีมั้ย)|ผ่อน|ทำไม|ควรลด|ต้องลด|ลดอะไร|ประหยัด|เป้าหมาย|ออมเงิน|เก็บเงิน/.test(t)) return { intent: 'not_yet', ...base };
+  if (/ผ่อน/.test(t)) {
+    // ถามถึงรายการผ่อนที่มีอยู่ (ต้องจ่ายเท่าไหร่ / หมดเมื่อไหร่ / ผ่อนอะไรอยู่) — นอกนั้นถือว่าอยากผ่อนของชิ้นใหม่ (ไม่บอกราคาจะถามกลับ)
+    const existing = /ต้องจ่าย|จ่ายผ่อน|ค่าผ่อน|ยอดผ่อน|เหลือกี่|เหลืออีก|หมดเมื่อ|หมดเดือน|หมดตอน|ผ่อนอะไร|ผ่อนอยู่|กำลังผ่อน|มีผ่อน|มีรายการผ่อน|งวดหน้า|งวดถัดไป|ครบกำหนด/.test(t);
+    return { intent: existing ? 'installments' : 'installment_new', ...base };
+  }
+  if (/(ซื้อ|อยากได้|จะเอา).{0,40}(ได้ไหม|ได้มั้ย|ได้ป่าว|ไหวไหม|ไหวมั้ย|ไหวป่าว|ดีไหม|ดีมั้ย|พอไหม|พอมั้ย)/.test(t)) return { intent: 'buy', ...base };
+  if (/ทำไม|ควรลด|ต้องลด|ลดอะไร|ประหยัด|เป้าหมาย|ออมเงิน|เก็บเงิน/.test(t)) return { intent: 'not_yet', ...base };
+  if (!/งบ/.test(t) && /เหลือเงิน|เงินเหลือ|เงินคงเหลือ|ยอดคงเหลือ|มีเงิน(อยู่)?\s*(เท่าไหร่|เท่าไร|กี่บาท)|เงินในบัญชี|ยอดเงินตอนนี้/.test(t)) return { intent: 'balance', ...base };
   if (/งบ/.test(t) && !/งบ.{0,6}(ไหน|อะไร).{0,8}(เยอะ|มาก|สุด)/.test(t)) return { intent: 'budget', ...base };
   if (/เทียบ|เปรียบเทียบ|ต่างจาก|มากกว่าเดือน|น้อยกว่าเดือน|เพิ่มขึ้นไหม|ลดลงไหม|ใช้มากขึ้น|ใช้น้อยลง/.test(t)) {
     // "เทียบเดือนที่แล้ว" = เดือนนี้เทียบกับเดือนที่แล้ว (ช่วงที่พูดถึงคือช่วงที่ใช้เทียบ)
@@ -69,13 +76,17 @@ function understandByRules(text, categories = [], now = Date.now()) {
 const SYSTEM = `คุณเป็นตัวแปลงคำถามภาษาไทยเรื่องการเงินส่วนตัวให้เป็นคำสั่ง JSON เท่านั้น ห้ามตอบคำถาม ห้ามเดาตัวเลข
 ตอบเป็น JSON เดียว: {"intent": "...", "category": "...หรือ null", "period": "..."}
 intent เลือก 1 อย่าง:
+- balance = ถามว่าตอนนี้เหลือเงินเท่าไหร่ / เงินคงเหลือ (ไม่ได้พูดถึงงบ)
 - budget = ถามงบคงเหลือ / งบพอไหม
 - spend = ถามยอดใช้จ่าย (รวม หรือรายหมวด)
 - income = ถามรายรับ
 - compare = เทียบยอดใช้จ่ายกับช่วงก่อนหน้า
 - rank = หมวดไหนใช้มากที่สุด / อันดับหมวด
 - top_items = รายการที่แพงที่สุด
-- not_yet = ถามว่าซื้อของได้ไหม ผ่อน ทำไมใช้เยอะ ควรลดอะไร เป้าหมายออม
+- buy = ถามว่าซื้อของราคาหนึ่งด้วยเงินสดได้ไหม / ไหวไหม
+- installment_new = อยากผ่อนของชิ้นใหม่ / ถามว่าผ่อนได้ไหม (มีหรือไม่มีราคาก็ได้)
+- installments = ถามเรื่องรายการผ่อนที่มีอยู่ (ต้องจ่ายผ่อนเท่าไหร่ ผ่อนหมดเมื่อไหร่)
+- not_yet = ทำไมใช้เยอะ ควรลดอะไร เป้าหมายออม
 - out_of_scope = เรื่องอื่นที่ไม่เกี่ยวกับรายรับรายจ่ายของผู้ใช้
 category = ชื่อหมวดจากรายการที่ให้ (เขียนให้ตรงทุกตัวอักษร) หรือ null ถ้าไม่ได้ระบุหรือไม่ตรงหมวดไหน
 period เลือก: today, yesterday, this_week, last_week, this_month, last_month, this_year หรือ YYYY-MM ถ้าระบุเดือน (ไม่ระบุ = this_month)`;

@@ -282,7 +282,7 @@ function PayoffModal({ plan, onClose, onDone }) {
 // คีย์ช่องทาง (ตรงกับหลังบ้าน): ช่องทาง + ชื่อบัตร/ร้าน (ไม่สนตัวพิมพ์เล็กใหญ่/ช่องว่าง)
 const channelKey = (p) => `${p.channel}:${(p.channel_name || '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
 
-export default function InstallmentsPanel({ inst, view, categories, onCategoryCreated, onData, onReload, addSignal }) {
+export default function InstallmentsPanel({ inst, view, categories, onCategoryCreated, onData, onReload, addSignal, openDraft = null }) {
   const [modal, setModal] = useState(null); // null | { plan } (plan = null เพิ่มใหม่)
   const [payBill, setPayBill] = useState(null);
   const [payoff, setPayoff] = useState(null);
@@ -293,6 +293,11 @@ export default function InstallmentsPanel({ inst, view, categories, onCategoryCr
   useEffect(() => {
     if (addSignal !== seenAdd.current) { seenAdd.current = addSignal; setModal({ plan: null }); }
   }, [addSignal]);
+  // เปิดจากผู้ช่วยแชต: เปิดฟอร์มเพิ่มพร้อมค่าที่เติมให้ (ครั้งเดียวต่อคำขอ)
+  const seenDraft = useRef(null);
+  useEffect(() => {
+    if (openDraft && openDraft.id !== seenDraft.current) { seenDraft.current = openDraft.id; setModal({ plan: null, draft: openDraft.draft }); }
+  }, [openDraft]);
 
   if (!inst) return <p>กำลังโหลดรายการผ่อน...</p>;
   const { summary, bills, plans, done } = inst;
@@ -516,6 +521,7 @@ export default function InstallmentsPanel({ inst, view, categories, onCategoryCr
       {modal && (
         <InstallmentModal
           plan={modal.plan}
+          draft={modal.draft || null}
           categories={categories}
           history={[...plans, ...done].map((p) => ({ name: p.name, category_id: p.category_id }))}
           burden={{ load: summary.monthly_load || 0, income: summary.income_ref || 0, current: modal.plan ? modal.plan.monthly || 0 : 0 }}
