@@ -29,3 +29,11 @@ backend/scripts/.demo-cards.json
 backend/scripts/.demo-goals.json
 backend/scripts/.demo-recsug.json
 backend/scripts/.demo-unusual.json
+
+# สคริปต์จัดการข้อมูล (ลบ/รีเซ็ต) และชุดทดสอบแชต เก็บในเครื่องเท่านั้น
+backend/scripts/listStaff.js
+backend/scripts/deleteUser.js
+backend/scripts/clearUserData.js
+backend/scripts/resetOwnerPassword.js
+backend/scripts/chatBenchmark.js
+backend/scripts/chat-benchmark-*.csv
