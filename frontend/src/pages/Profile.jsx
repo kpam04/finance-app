@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PrivacyModal from '../components/PrivacyModal.jsx';
 import MyCategories from '../components/MyCategories.jsx';
+import MyTerms from '../components/MyTerms.jsx';
 import ProfileEditModal from '../components/ProfileEditModal.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -225,6 +226,9 @@ export default function Profile() {
 
       {/* หมวดหมู่ของฉัน: เพิ่ม/แก้ไข/ลบ/แสดงอีกครั้ง */}
       <MyCategories />
+
+      {/* คำที่ระบบจำได้ (จากตอนที่แก้หมวดเอง) */}
+      <MyTerms />
 
       <div className="card" style={{ borderColor: '#fecaca' }}>
         <h3 style={{ marginTop: 0, color: '#b91c1c' }}>ลบบัญชี</h3>

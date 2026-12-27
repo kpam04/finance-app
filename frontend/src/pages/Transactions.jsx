@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import AiQuickInput from '../components/AiQuickInput.jsx';
 import AiConfirmModal from '../components/AiConfirmModal.jsx';
 import { editedFields, statsEventId } from '../utils/aiDrafts.js';
+import { applyTerms } from '../utils/userTerms.js';
 import CategorySelect from '../components/CategorySelect.jsx';
 import CategoryFilterSelect from '../components/CategoryFilterSelect.jsx';
 import InfoTitle from '../components/InfoTitle.jsx';
@@ -188,6 +189,9 @@ function filterFromQuery(search) {
 export default function Transactions() {
   // ข้อมูลหมวดหมู่และรายการธุรกรรม
   const [cats, setCats] = useState([]);
+  const [terms, setTerms] = useState([]); // คำที่ระบบจำได้ (ใช้เลือกหมวดให้ร่างจากช่องเพิ่มรายการ)
+  const loadTerms = useCallback(() => { if (api.getTerms) api.getTerms().then((r) => setTerms(r.data || [])).catch(() => {}); }, []);
+  useEffect(() => { loadTerms(); }, [loadTerms]);
   const [rows, setRows] = useState([]);
 
   // ข้อมูล Pagination
@@ -375,6 +379,7 @@ export default function Transactions() {
     try {
       if (editingId) {
         await api.updateTransaction(editingId, payload);
+        setTimeout(loadTerms, 800); // ย้ายหมวดเอง → หลังบ้านอาจจำคำใหม่
       } else {
         await api.createTransaction(payload);
       }
@@ -430,7 +435,9 @@ export default function Transactions() {
 
   const confirmAiDraft = async (data, meta) => {
     const evId = await statsEventId(aiDraft); // ผูกรายการกับบันทึกสถิติ (ใช้นับ "แก้ทีหลัง") ไม่มีก็บันทึกตามปกติ
-    await api.createTransaction(evId ? { ...data, ai_event_id: evId } : data);
+    const learn = editedFields(aiDraft, data).category; // แก้หมวดเองในการ์ดยืนยัน → ให้หลังบ้านจำคำจากบันทึกช่วยจำ
+    await api.createTransaction({ ...data, ...(evId ? { ai_event_id: evId } : {}), ...(learn ? { learn_term: true } : {}) });
+    if (learn) setTimeout(loadTerms, 800); // หลังบ้านจำคำแบบไม่รอผล
 
     reportAi(aiDraft, 'confirmed', data);
     // ผู้ใช้เคยให้ AI ตรวจแล้วเลือกเก็บค่าของกฎ: รายงานว่าแก้ฟิลด์ไหนจากที่กฎอ่านได้ (วัดความแม่นของกฎเทียบกับ AI)
@@ -587,7 +594,7 @@ export default function Transactions() {
       <div className="ai-quick-section">
         <AiQuickInput
           categories={activeCats}
-          onDraftGenerated={(d) => setAiQueue(Array.isArray(d) ? d : [d])}
+          onDraftGenerated={(d) => setAiQueue(applyTerms(Array.isArray(d) ? d : [d], terms, cats))}
           aiStatus={aiStatus}
           onAiStatusChange={setAiStatus}
           onManualAdd={openAdd}

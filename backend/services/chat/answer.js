@@ -4,6 +4,7 @@ const Transaction = require('../../models/Transaction');
 const Budget = require('../../models/Budget');
 const { periodOf, previousOf, todayParts, daysLeftInMonth } = require('./periods');
 const afford = require('./afford');
+const insight = require('./insight');
 const { balanceBefore, nextMonthStart } = require('../balance');
 const { spendableFor } = require('../spendable');
 
@@ -151,10 +152,12 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     };
   }
   if (spec.intent === 'buy' || spec.intent === 'installment_new') {
-    const q = { ...afford.readPurchase(spec.text || ''), category: cat && cat.type === 'expense' ? cat : null };
+    const q = { ...(spec.purchase || afford.readPurchase(spec.text || '')), category: cat && cat.type === 'expense' ? cat : null };
     return spec.intent === 'buy' ? afford.answerBuy(userId, q, categories, now) : afford.answerInstallmentNew(userId, q, categories, now);
   }
   if (spec.intent === 'installments') return afford.answerInstallments(userId, spec.text || '', now);
+  if (spec.intent === 'why') return insight.answerWhy(userId, categories, now);
+  if (spec.intent === 'reduce') return insight.answerReduce(userId, categories, now);
 
   if (spec.intent === 'smalltalk') {
     return spec.small === 'thanks'

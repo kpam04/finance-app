@@ -121,6 +121,8 @@ export const api = {
   adminOverview: () => request('/admin/overview'),
   // ประกาศ: แอดมิน
   // ผู้ช่วยการเงิน (แชต)
+  getTerms: () => request('/terms'), // คำที่ระบบจำได้ (แก้หมวดเอง)
+  deleteTerm: (id) => request(`/terms/${id}`, { method: 'DELETE' }),
   getChat: () => request('/chat'),
   sendChat: (text, signal) => request('/chat', { method: 'POST', body: { text }, signal }),
   rateChat: (id, rating) => request(`/chat/${id}/rate`, { method: 'POST', body: { rating } }),

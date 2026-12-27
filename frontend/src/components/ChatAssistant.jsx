@@ -82,6 +82,8 @@ const css = `
 .ca-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
 .ca-bar2 { position: relative; height: 7px; margin: 6px 0 3px; overflow: hidden; border-radius: 4px; background: #F1ECE3; }
 .ca-bar2 i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.ca-rt { margin-top: 8px; font-size: 12.5px; font-weight: 600; }
+.ca-row b.up { color: #B8304F; } .ca-row b.down { color: #4F7A4A; }
 @media (max-width: 600px) {
   .ca-fab { right: 16px; bottom: 16px; width: 52px; height: 52px; }
   body.ca-has-fab .content { padding-bottom: 76px; } /* เลื่อนถึงท้ายหน้าแล้วปุ่มลอยไม่บังปุ่มสุดท้าย */
@@ -207,6 +209,24 @@ function Answer({ m, onAction }) {
           </table>
         )}
         {a.more > 0 && <div className="ca-sub">และอีก {a.more} รายการ</div>}
+        {note}{action}
+      </>
+    );
+  }
+  if (a.kind === 'insight') {
+    return (
+      <>
+        <div className="ca-h">{a.title}</div>
+        {a.sub && <div className="ca-sub">{a.sub}</div>}
+        {a.alt && (a.rows || []).some((r) => r.text) && <div className="ca-alt">{a.alt}</div>}
+        {a.rows_title && a.rows && a.rows.length > 0 && <div className="ca-rt">{a.rows_title}</div>}
+        {(a.rows || []).map((r) => (
+          <div className="ca-row" key={r.label}>
+            <span>{r.label}</span>
+            {r.text ? <b>{r.text}</b> : <b className={r.diff > 0 ? 'up' : 'down'}>{r.diff > 0 ? '+' : '−'}{baht(Math.abs(r.diff))}{r.pct !== null && r.pct !== undefined ? ` (${r.diff > 0 ? '+' : '−'}${Math.abs(r.pct)}%)` : ''}</b>}
+          </div>
+        ))}
+        {a.alt && !(a.rows || []).some((r) => r.text) && <div className="ca-alt">{a.alt}</div>}
         {note}{action}
       </>
     );

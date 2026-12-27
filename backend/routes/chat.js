@@ -11,7 +11,11 @@ const { aiConfig, AiError, intEnv } = require('../services/ai/aiClient');
 const { checkAndBump, chatDailyLimit, usedToday, globalAllow } = require('../services/ai/quota');
 const { redactSensitive } = require('../services/ai/redact');
 const { policyAccepted } = require('../utils/policy');
-const { understandByRules, understandByAi } = require('../services/chat/understand');
+const { understandByAi } = require('../services/chat/understand');
+const { readPurchase } = require('../services/chat/afford');
+const { understandLocal, nextCtxOf } = require('../services/chat/pipeline');
+const { listTerms } = require('../services/terms');
+const CTX_MS = 10 * 60 * 1000; // จำคำถามก่อนหน้าได้ 10 นาที
 const { buildAnswer, suggestionsFor } = require('../services/chat/answer');
 
 // ผู้ช่วยการเงิน (แชต): กฎจับคำก่อน → ไม่เข้าใจจึงให้ AI แปลงคำถามเป็นคำสั่ง → ระบบคำนวณตัวเลขเองจากฐานข้อมูล
@@ -60,9 +64,14 @@ router.post('/', perMinute, async (req, res) => {
     if (!raw) return fail(res, 400, 'กรุณาพิมพ์คำถาม');
     if (Array.from(raw).length > MAX_LEN) return fail(res, 400, `คำถามยาวได้ไม่เกิน ${MAX_LEN} ตัวอักษร`);
     const safe = redactSensitive(raw).text; // เก็บและส่งต่อเฉพาะข้อความที่ปิดข้อมูลแล้ว
-    const cats = await loadCategories(req.userId);
+    const [cats, terms, last] = await Promise.all([
+      loadCategories(req.userId),
+      listTerms(req.userId),
+      ChatMessage.findOne({ user: req.userId, role: 'bot' }).sort({ createdAt: -1, _id: -1 }).select('ctx createdAt').lean(),
+    ]);
+    const ctx = last && last.ctx && Date.now() - new Date(last.createdAt).getTime() < CTX_MS ? last.ctx : null;
 
-    let spec = understandByRules(safe, cats);
+    let spec = understandLocal(safe, { cats, terms, ctx });
     let source = spec ? 'rules' : '';
     let model = '';
     let aiOk = null;
@@ -98,10 +107,14 @@ router.post('/', perMinute, async (req, res) => {
       }
     }
 
+    // ข้อมูลการซื้อ (ราคา งวด ชื่อของ) ใช้ทั้งคำตอบและจำไว้ถามต่อ (กรณี AI เข้าใจคำถาม)
+    if (spec && ['buy', 'installment_new'].includes(spec.intent) && !spec.purchase) spec = { ...spec, purchase: readPurchase(safe) };
     let reply;
     if (spec) reply = await buildAnswer(req.userId, { ...spec, text: safe }, cats);
     else if (notice === 'quota') reply = { text: 'วันนี้ใช้ AI ครบแล้วค่ะ พรุ่งนี้ถามได้ใหม่นะคะ ระหว่างนี้ลองถามคำถามด้านล่างได้เลยค่ะ', answer: { kind: 'text', notice: 'quota' } };
     else reply = { text: 'ตอนนี้ผู้ช่วยยังไม่เข้าใจคำถามนี้ หรือระบบ AI ไม่ว่างค่ะ ลองถามแบบด้านล่าง หรือพิมพ์ใหม่อีกครั้งนะคะ', answer: { kind: 'text', notice: 'busy' } };
+    if (spec && spec.term && reply && reply.answer) reply.answer.note = [`"${spec.term}" → ${spec.category} (คำที่คุณเคยแก้ไว้)`, reply.answer.note].filter(Boolean).join(' · ');
+    const nextCtx = nextCtxOf(spec);
 
     // สถิติ (ไม่เก็บเนื้อหา): ใครเข้าใจคำถาม ประเภทคำถาม สำเร็จไหม เวลาที่ใช้
     let event = null;
@@ -113,7 +126,7 @@ router.post('/', perMinute, async (req, res) => {
 
     const [um, bm] = await ChatMessage.create([
       { user: req.userId, role: 'user', text: Array.from(safe).slice(0, MAX_LEN).join(''), createdAt: new Date(started) },
-      { user: req.userId, role: 'bot', text: reply.text, answer: reply.answer, intent: spec ? spec.intent : '', source: source || 'none', event: event ? event._id : null, createdAt: new Date(Math.max(Date.now(), started + 1)) },
+      { user: req.userId, role: 'bot', text: reply.text, answer: reply.answer, intent: spec ? spec.intent : '', source: source || 'none', event: event ? event._id : null, ctx: nextCtx, createdAt: new Date(Math.max(Date.now(), started + 1)) },
     ]);
     const q = await quotaLeft(req.userId);
     res.json({ success: true, data: { user_message: dto(um), message: dto(bm), suggestions: await suggestionsFor(req.userId, cats), quota_left: q.left, quota_limit: q.limit } });

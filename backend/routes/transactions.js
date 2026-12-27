@@ -11,6 +11,7 @@ const { syncFromTransaction } = require('./installments');
 const { statsFor, checkCategorySpike } = require('../services/unusual');
 const { bangkokToday } = require('../services/plan/dateUtil');
 const aiStats = require('../services/aiStats');
+const { learnTerm } = require('../services/terms');
 const { balanceBefore, nextMonthStart, thaiToday, round2 } = require('../services/balance');
 
 const UNUSUAL_FLAGS = ['warned', 'corrected'];
@@ -269,6 +270,8 @@ router.post('/', async (req, res) => {
       unusual: type === 'expense' && !fund.goal && UNUSUAL_FLAGS.includes(req.body.unusual) ? req.body.unusual : null,
     });
 
+    // ผู้ใช้แก้หมวดเองในการ์ดยืนยัน → จำคำจากบันทึกช่วยจำไว้เลือกหมวดครั้งหน้า (ไม่รอผล)
+    if (req.body.learn_term === true && (type === 'expense' || type === 'income')) learnTerm(req.userId, noteCheck.value, category_id, type);
     // ขั้นที่ 5 จะเพิ่มการตรวจงบประมาณตรงนี้
     if (type === 'expense') await checkBudgetAlert(req.userId, category_id, date);
     spikeCheck(req.userId, t);
@@ -420,6 +423,8 @@ router.put('/:id', async (req, res) => {
     if (t.type === 'expense' && !t.goal && UNUSUAL_FLAGS.includes(b.unusual)) t.unusual = b.unusual;
     await t.save();
     aiStats.lateEdit(req.userId, t, orig, t);
+    // ย้ายหมวดเองในหน้ารายการ → จำคำจากบันทึกช่วยจำ (ไม่รอผล)
+    if (String(orig.category) !== String(t.category) && (t.type === 'expense' || t.type === 'income')) learnTerm(req.userId, t.note, t.category, t.type);
     if (t.installment) await syncFromTransaction(t); // รายจ่ายจากงวดผ่อน: แก้ยอด → ยอดที่จ่ายของงวดนั้นเปลี่ยนตาม
     if (t.type === 'expense') {
       await checkBudgetAlert(req.userId, t.category, t.date);

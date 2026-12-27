@@ -3,7 +3,7 @@
 const { chatJSON } = require('../ai/aiClient');
 const { todayParts, KEYS, isMonthKey } = require('./periods');
 
-const INTENTS = ['budget', 'spend', 'income', 'compare', 'rank', 'top_items', 'balance', 'buy', 'installment_new', 'installments', 'not_yet', 'out_of_scope', 'smalltalk'];
+const INTENTS = ['budget', 'spend', 'income', 'compare', 'rank', 'top_items', 'balance', 'buy', 'installment_new', 'installments', 'why', 'reduce', 'not_yet', 'out_of_scope', 'smalltalk'];
 
 const MONTHS = [
   ['มกราคม', 'มกรา', 'ม.ค.'], ['กุมภาพันธ์', 'กุมภา', 'ก.พ.'], ['มีนาคม', 'มีนา', 'มี.ค.'], ['เมษายน', 'เมษา', 'เม.ย.'],
@@ -33,6 +33,21 @@ function findPeriod(t, now) {
   return null; // ไม่ระบุ = เดือนนี้
 }
 
+// หมวดที่พูดถึง: ชื่อหมวด → คำที่ผู้ใช้เคยแก้ไว้ (terms) → คำแทนชื่อหมวดทั่วไป
+function findCategoryInfo(t, categories, terms = []) {
+  const names = [...new Set(categories.map((c) => c.name))].sort((a, b) => b.length - a.length);
+  const hit = names.find((n) => n && t.includes(n.toLowerCase()));
+  if (hit) return { name: hit };
+  const tm = terms.filter((x) => t.includes(x.term)).sort((a, b) => b.term.length - a.term.length)[0];
+  if (tm) {
+    const c = categories.find((x) => String(x._id) === String(tm.category));
+    if (c) return { name: c.name, term: tm.term };
+  }
+  for (const [name, words] of Object.entries(ALIASES)) {
+    if (names.includes(name) && words.some((w) => t.includes(w))) return { name };
+  }
+  return null;
+}
 function findCategory(t, categories) {
   const names = [...new Set(categories.map((c) => c.name))].sort((a, b) => b.length - a.length);
   const hit = names.find((n) => n && t.includes(n.toLowerCase()));
@@ -44,12 +59,13 @@ function findCategory(t, categories) {
 }
 
 // กฎจับคำ: คืนผล หรือ null ถ้าไม่แน่ใจ (ให้ AI ช่วยต่อ)
-function understandByRules(text, categories = [], now = Date.now()) {
+function understandByRules(text, categories = [], now = Date.now(), terms = []) {
   const t = clean(text);
   if (!t) return null;
   const period = findPeriod(t, now);
-  const category = findCategory(t, categories);
-  const base = { category, period: period || 'this_month' };
+  const ci = findCategoryInfo(t, categories, terms);
+  const category = ci ? ci.name : null;
+  const base = { category, period: period || 'this_month', ...(ci && ci.term ? { term: ci.term } : {}) };
   if (/^(สวัสดี|หวัดดี|ดีจ้า|ดีค่ะ|ดีครับ|hello|hi(?![a-z]))|^(ขอบคุณ|ขอบใจ|thank)/.test(t)) return { intent: 'smalltalk', ...base, small: /^(ขอบ|thank)/.test(t) ? 'thanks' : 'hello' };
   if (/ผ่อน/.test(t)) {
     // ถามถึงรายการผ่อนที่มีอยู่ (ต้องจ่ายเท่าไหร่ / หมดเมื่อไหร่ / ผ่อนอะไรอยู่) — นอกนั้นถือว่าอยากผ่อนของชิ้นใหม่ (ไม่บอกราคาจะถามกลับ)
@@ -57,7 +73,9 @@ function understandByRules(text, categories = [], now = Date.now()) {
     return { intent: existing ? 'installments' : 'installment_new', ...base };
   }
   if (/(ซื้อ|อยากได้|จะเอา).{0,40}(ได้ไหม|ได้มั้ย|ได้ป่าว|ไหวไหม|ไหวมั้ย|ไหวป่าว|ดีไหม|ดีมั้ย|พอไหม|พอมั้ย)/.test(t)) return { intent: 'buy', ...base };
-  if (/ทำไม|ควรลด|ต้องลด|ลดอะไร|ประหยัด|เป้าหมาย|ออมเงิน|เก็บเงิน/.test(t)) return { intent: 'not_yet', ...base };
+  if (/ควรลด|ต้องลด|ลดอะไร|ลดตรงไหน|ลดค่าใช้จ่าย|ประหยัด(อะไร|ตรงไหน|ยังไง|ได้ไง)/.test(t)) return { intent: 'reduce', ...base };
+  if (/ทำไม|เพราะอะไร|เงินหมดไว|หมดไวจัง|ใช้เยอะกว่าปกติ|ใช้มากกว่าปกติ|ใช้เยอะผิดปกติ/.test(t)) return { intent: 'why', ...base };
+  if (/เป้าหมาย|ออมเงิน|เก็บเงิน/.test(t)) return { intent: 'not_yet', ...base };
   if (!/งบ/.test(t) && /เหลือเงิน|เงินเหลือ|เงินคงเหลือ|ยอดคงเหลือ|มีเงิน(อยู่)?\s*(เท่าไหร่|เท่าไร|กี่บาท)|เงินในบัญชี|ยอดเงินตอนนี้/.test(t)) return { intent: 'balance', ...base };
   if (/งบ/.test(t) && !/งบ.{0,6}(ไหน|อะไร).{0,8}(เยอะ|มาก|สุด)/.test(t)) return { intent: 'budget', ...base };
   if (/เทียบ|เปรียบเทียบ|ต่างจาก|มากกว่าเดือน|น้อยกว่าเดือน|เพิ่มขึ้นไหม|ลดลงไหม|ใช้มากขึ้น|ใช้น้อยลง/.test(t)) {
@@ -86,7 +104,9 @@ intent เลือก 1 อย่าง:
 - buy = ถามว่าซื้อของราคาหนึ่งด้วยเงินสดได้ไหม / ไหวไหม
 - installment_new = อยากผ่อนของชิ้นใหม่ / ถามว่าผ่อนได้ไหม (มีหรือไม่มีราคาก็ได้)
 - installments = ถามเรื่องรายการผ่อนที่มีอยู่ (ต้องจ่ายผ่อนเท่าไหร่ ผ่อนหมดเมื่อไหร่)
-- not_yet = ทำไมใช้เยอะ ควรลดอะไร เป้าหมายออม
+- why = ทำไมเดือนนี้ใช้เยอะ / เงินหมดไว
+- reduce = ควรลดอะไร / ประหยัดตรงไหน
+- not_yet = เป้าหมายออม
 - out_of_scope = เรื่องอื่นที่ไม่เกี่ยวกับรายรับรายจ่ายของผู้ใช้
 category = ชื่อหมวดจากรายการที่ให้ (เขียนให้ตรงทุกตัวอักษร) หรือ null ถ้าไม่ได้ระบุหรือไม่ตรงหมวดไหน
 period เลือก: today, yesterday, this_week, last_week, this_month, last_month, this_year หรือ YYYY-MM ถ้าระบุเดือน (ไม่ระบุ = this_month)`;
@@ -103,4 +123,30 @@ async function understandByAi(text, categories = [], { now = Date.now(), timeout
   return { spec: { intent, category, period }, model };
 }
 
-module.exports = { understandByRules, understandByAi, INTENTS, clean };
+// ถามต่อเนื่อง: เติมส่วนที่ไม่ได้พูดจากคำถามก่อนหน้า (ctx = สิ่งที่เข้าใจจากคำถามล่าสุด ภายใน 10 นาที)
+//  ctx = { intent, category, period, purchase: { price, months, total, item }, awaiting: 'price' | null }
+const FOLLOW_INTENTS = ['budget', 'spend', 'income', 'compare', 'rank', 'top_items', 'why', 'reduce', 'balance'];
+const isFollowUp = (t) => /^(แล้ว|ส่วน|และ|ถ้า)/.test(t) || /(ล่ะ|หล่ะ|ละ|บ้าง|ด้วย)$/.test(t) || Array.from(t).length <= 14;
+
+function understandFollowUp(text, ctx, categories = [], now = Date.now(), terms = [], readPurchase = null) {
+  if (!ctx || !ctx.intent) return null;
+  const t = clean(text);
+  if (!t) return null;
+  const q = readPurchase ? readPurchase(text) : {};
+  const prev = ctx.purchase || {};
+  const merged = { price: q.price || prev.price || null, months: q.months || (q.price ? null : prev.months) || null, total: q.total || null, item: prev.item || q.item || '' };
+  // ระบบถามราคาไว้ แล้วผู้ใช้ตอบเป็นตัวเลข เช่น "45,000 10 งวด"
+  if (ctx.awaiting === 'price' && q.price) return { intent: ctx.intent, category: ctx.category || null, period: 'this_month', purchase: merged };
+  if (!isFollowUp(t)) return null;
+  if (prev.price) {
+    if (/เงินสด|จ่ายสด|ซื้อสด|ซื้อเลย|ไม่ผ่อน/.test(t)) return { intent: 'buy', category: ctx.category || null, period: 'this_month', purchase: { ...merged, months: null, total: null } };
+    if (/ผ่อน/.test(t) || (q.months && !q.price)) return { intent: 'installment_new', category: ctx.category || null, period: 'this_month', purchase: { ...merged, total: q.total || (q.months ? null : prev.total) || null } };
+  }
+  if (!FOLLOW_INTENTS.includes(ctx.intent)) return null;
+  const period = findPeriod(t, now);
+  const ci = findCategoryInfo(t, categories, terms);
+  if (!period && !ci) return null;
+  return { intent: ctx.intent, category: ci ? ci.name : ctx.category || null, period: period || ctx.period || 'this_month', ...(ci && ci.term ? { term: ci.term } : {}) };
+}
+
+module.exports = { understandByRules, understandByAi, understandFollowUp, isFollowUp, INTENTS, clean };
