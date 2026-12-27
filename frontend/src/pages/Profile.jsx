@@ -53,6 +53,8 @@ const css = `
 .pf-stat .pf-ico { width: 44px; height: 44px; border-radius: 12px; border: none; color: #5E7558; }
 .pf-stat .n { font-size: 26px; font-weight: 700; line-height: 1.2; }
 .pf-stat .l { font-size: 13px; color: #8A8177; }
+.pf-ls { display: none; }
+@media (max-width: 640px) { .pf-lf { display: none; } .pf-ls { display: inline; } .pf-policy { display: block !important; line-height: 1.6; } .pf-policy svg { display: inline-block; margin-right: 5px; vertical-align: -0.15em; } }
 .pf-policy { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 22px 0 0; padding-top: 16px; border-top: 1px solid var(--border, #E9E1D6); font-size: 12.5px; color: #8A8177; }
 .pf-policy svg { flex: 0 0 auto; color: #9DB894; }
 .pf-policy button { background: none; border: none; padding: 0; font: inherit; color: var(--primary-dark, #74896F); text-decoration: underline; cursor: pointer; }
@@ -63,13 +65,24 @@ const css = `
   .pf-info { gap: 18px 16px; margin-top: 20px; padding-top: 18px; }
   .pf-value { font-size: 14px; }
   .pf-page .card { padding: 20px 18px; }
-  .pf-head { flex-wrap: wrap; gap: 14px; }
-  .pf-name { font-size: 20px; }
-  .pf-actions { order: 3; width: 100%; justify-content: flex-end; }
-  .pf-stats { gap: 10px; }
-  .pf-stat { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; }
-  .pf-stat .pf-ico { width: 34px; height: 34px; border-radius: 10px; }
+  /* หัวการ์ด: รูปเล็ก + ชื่อ / อีเมล-วันสมัครบรรทัดถัดไป / ปุ่มชิดขวา */
+  .pf-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+  .pf-head > :first-child { width: 60px !important; height: 60px !important; min-width: 60px !important; font-size: 24px !important; }
+  .pf-who { display: contents; }
+  .pf-name { grid-column: 2; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 18px; }
+  .pf-user { font-size: 12px; padding: 1px 8px; }
+  .pf-meta { grid-column: 1 / -1; margin-top: 2px; gap: 4px 14px; font-size: 12.5px; }
+  .pf-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .pf-btn { height: 34px; font-size: 12.5px; }
+  .pf-btn.icon { width: 34px; }
+  /* สถิติ: แถบเดียวแบ่ง 3 ช่อง ตัวเลขบน คำสั้นล่าง */
+  .pf-stats { gap: 0; margin-top: 18px; border: 1px solid var(--border, #E9E1D6); border-radius: 12px; background: var(--bg, #F6F2EA); overflow: hidden; }
+  .pf-stat { justify-content: center; padding: 10px 6px; border-radius: 0; background: transparent; text-align: center; }
+  .pf-stat + .pf-stat { border-left: 1px solid var(--border, #E9E1D6); }
+  .pf-stat .pf-ico { display: none; }
+  .pf-stat > div { display: flex; flex-direction: column-reverse; align-items: center; }
   .pf-stat .n { font-size: 20px; }
+  .pf-stat .l { font-size: 12px; white-space: nowrap; }
   .pf-ico { width: 32px; height: 32px; }
 }
 `;
@@ -150,10 +163,10 @@ export default function Profile() {
       </div>
     </div>
   );
-  const Stat = ({ title, icon, n }) => (
+  const Stat = ({ title, short, icon, n }) => (
     <div className="pf-stat">
       <span className="pf-ico">{icon}</span>
-      <div><div className="l">{title}</div><div className="n">{n}</div></div>
+      <div><div className="l"><span className="pf-lf">{title}</span><span className="pf-ls">{short || title}</span></div><div className="n">{n}</div></div>
     </div>
   );
 
@@ -203,13 +216,13 @@ export default function Profile() {
         <div className="pf-info" data-pf-info>
           <Info title="ชื่อเล่น" icon={<IconUser />} empty={!user.nickname}>{user.nickname}</Info>
           <Info title="เบอร์โทร" icon={<IconPhone />} empty={!user.phone}>{user.phone}</Info>
-          <Info title="วันเกิด" icon={<IconCake />} empty={!user.birth_date}>{fmtDate(user.birth_date)}</Info>
+          <Info title="วันเกิด" icon={<IconCake />} empty={!user.birth_date}><span className="pf-lf">{fmtDate(user.birth_date)}</span><span className="pf-ls">{fmtShort(user.birth_date)}</span></Info>
           <Info title="อาชีพ" icon={<IconBag />} empty={!user.occupation}>{user.occupation}</Info>
         </div>
 
         {stats && (
           <div className="pf-stats" data-pf-stats>
-            <Stat title="รายการทั้งหมด" icon={<IconList />} n={stats.total_transactions} />
+            <Stat title="รายการทั้งหมด" short="รายการ" icon={<IconList />} n={stats.total_transactions} />
             <Stat title="งบประมาณ" icon={<IconPie />} n={stats.total_budgets} />
             <Stat title="รายการประจำ" icon={<IconRepeat />} n={stats.total_recurring} />
           </div>

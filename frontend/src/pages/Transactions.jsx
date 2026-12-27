@@ -57,6 +57,19 @@ const refreshBell = () => {
 
 
 // ไอคอนปุ่มแก้ไข/ลบ (แสดงบนมือถือแทนตัวหนังสือเพื่อประหยัดที่ บนคอมยังเป็นตัวหนังสือเหมือนเดิม)
+// วันที่แบบสั้นบนมือถือ: "27 ธ.ค." + บอกวันนี้ / เมื่อวาน
+const TH_MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const localIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function ShortDate({ iso }) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  if (!m) return iso || '-';
+  const now = new Date();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  const rel = m[0] === localIso(now) ? 'วันนี้' : m[0] === localIso(y) ? 'เมื่อวาน' : '';
+  return <>{Number(m[3])} {TH_MON[Number(m[2]) - 1]}{rel && <small>{rel}</small>}</>;
+}
+const IconMore = () => (<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="18.5" cy="12" r="1.7" /></svg>);
+
 const IconEdit = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 20h9" />
@@ -142,11 +155,11 @@ const txCss = `
 @media (min-width: 900px) {
   /* ความกว้างคอลัมน์คงที่ทุกหน้า (เดิมตารางคำนวณตามเนื้อหา คอลัมน์จึงขยับเมื่อเปลี่ยนหน้าหรือกรอง) */
   .transactions-table { table-layout: fixed; width: 100%; }
-  .transactions-table th:nth-child(1) { width: 120px; }
-  .transactions-table th:nth-child(2) { width: 170px; }
-  .transactions-table th:nth-child(4) { width: 160px; }
-  .transactions-table th:nth-child(5) { width: 210px; }
-  .transactions-table th:nth-child(4), .transactions-table td[data-label="จำนวนเงิน"] { padding-right: 28px; }
+  .transactions-table th.tx-th-date { width: 120px; }
+  .transactions-table th.tx-th-cat { width: 170px; }
+  .transactions-table th.num { width: 160px; }
+  .transactions-table th.actions { width: 210px; }
+  .transactions-table th.num, .transactions-table td[data-label="จำนวนเงิน"] { padding-right: 28px; }
   .transactions-table td[data-label="บันทึก"] { overflow-wrap: anywhere; }
   .tx-filter-grid { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 10px 14px; }
   /* ประเภทยืดเต็มพื้นที่ที่เหลือ / ช่องวันที่กว้างเท่ากล่องปฏิทินที่เด้งขึ้นมา */
@@ -168,6 +181,73 @@ const txCss = `
   .transactions-table th { font-size: 12px; }
   .transactions-table td[data-label="วันที่"], .transactions-table td[data-label="จำนวนเงิน"], .transactions-table td.actions, .transactions-table th { white-space: nowrap; }
   .tx-actions { gap: 4px; }
+}
+.tx-m-only { display: none; }
+.tx-ftoggle, .tx-fquick, .tx-fact, .tx-fchips, .tx-seg-m { display: none; }
+@media (max-width: 640px) {
+  /* ส่วนหัว: ปุ่มนำเข้า/ส่งออกเหลือไอคอน */
+  .tx-list-head { flex-wrap: nowrap; margin-bottom: 10px; }
+  .tx-head-btns { flex-wrap: nowrap; gap: 6px; }
+  .tx-head-btns .tx-export { width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .tx-head-btns .tx-export span { display: none; }
+  .tx-filter-head { display: none; }
+  /* ประเภท: ปุ่มแบ่งช่องแบบนุ่ม (ใช้ชุดของมือถือ ซ่อนชุดในแถวตัวกรอง) */
+  .tx-filter-grid > .tx-type-field { display: none !important; }
+  .tx-seg-m { display: flex !important; padding: 3px; gap: 2px; border: 0; border-radius: 12px; background: #F1EDE4; }
+  .tx-seg-m button { min-height: 36px; border: 0 !important; border-radius: 9px; background: transparent; }
+  .tx-seg-m button.on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  /* หมวดหมู่ + วันที่: ซ่อนจนกว่าจะกดปุ่มตัวกรอง */
+  .tx-fwrap:not(.f-open) .tx-filter-grid > .tx-field:not(.tx-type-field) { display: none; }
+  .tx-fwrap .tx-filter-grid { margin-bottom: 0; }
+  .tx-ftoggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border, #E5DDD0); border-radius: 11px; background: #fff; font: inherit; font-size: 13.5px; color: #6b6358; cursor: pointer; }
+  .tx-ftoggle > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+  .tx-ftoggle.on { border-color: #C9D5C2; background: #F6F8F3; }
+  .tx-fchev { font-size: 12px; color: #A39A8C; }
+  .tx-fbadge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #74896F; color: #fff; font-size: 11px; font-weight: 600; }
+  .tx-fwrap.f-open { display: flex; flex-direction: column; }
+  .tx-fwrap.f-open .tx-ftoggle { order: 1; }
+  .tx-fwrap.f-open .tx-filter-grid { order: 2; margin-top: 10px; padding: 12px 12px 4px; border: 1px solid var(--border, #E5DDD0); border-bottom: 0; border-radius: 14px 14px 0 0; background: #FBF9F5; }
+  .tx-fquick { order: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 12px 10px; border-left: 1px solid var(--border, #E5DDD0); border-right: 1px solid var(--border, #E5DDD0); background: #FBF9F5; }
+  .tx-fql { width: 100%; font-size: 12px; color: #8A8177; }
+  .tx-fquick button { padding: 5px 11px; border: 1px solid #E5DDD0; border-radius: 999px; background: #fff; font: inherit; font-size: 12.5px; color: #6b6358; cursor: pointer; }
+  .tx-fquick button.on { border-color: #C9D5C2; background: #E8EDE4; color: #40563C; font-weight: 600; }
+  .tx-fact { order: 4; display: flex; justify-content: flex-end; gap: 8px; padding: 4px 12px 12px; border: 1px solid var(--border, #E5DDD0); border-top: 0; border-radius: 0 0 14px 14px; background: #FBF9F5; }
+  .tx-fchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+  .tx-fchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: #EEF2EA; color: #40563C; font-size: 12.5px; }
+  .tx-fchip i { width: 8px; height: 8px; border-radius: 9px; }
+  .tx-fchip button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: #fff; font-size: 11px; color: #7A7268; cursor: pointer; }
+  .tx-fchips .tx-clear { font-size: 12.5px; }
+}
+@media (max-width: 640px) {
+  /* ตาราง 4 คอลัมน์: วันที่ / รายการ (บันทึก + หมวด) / จำนวนเงิน / ⋯ */
+  .tx-d-only, .transactions-table td[data-label="หมวดหมู่"], .transactions-table td[data-label="บันทึก"] { display: none !important; }
+  .transactions-table th.tx-m-only, .transactions-table td.tx-m-only { display: table-cell; }
+  span.tx-m-only { display: inline; }
+  .transactions-table { table-layout: fixed; }
+  .transactions-table th.tx-th-date { width: 58px; }
+  .transactions-table th.actions { width: 38px; font-size: 0; }
+  .transactions-table th.num { width: 94px; }
+  .tx-dshort { font-size: 12.5px; color: #6b6358; line-height: 1.3; }
+  .tx-dshort small { display: block; font-size: 11px; color: #A39A8C; }
+  .tx-item { min-width: 0; }
+  .tx-in { display: block; font-weight: 600; color: #3F3A34; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx-in.none { font-weight: 400; color: #A39A8C; }
+  .tx-in.open { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.45; }
+  .tx-ic { display: flex; align-items: center; gap: 5px; margin-top: 1px; font-size: 11.5px; color: #9a9184; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx-ic .dot { width: 7px; height: 7px; margin: 0; flex: none; }
+  .tx-ic .tx-adj-cat, .tx-ic .tx-fund-tag { padding: 0 6px; font-size: 11px; }
+  .transactions-table td.num { font-weight: 600; }
+  .transactions-table td.actions .tx-actions { display: none; }
+  .transactions-table td.actions .tx-locked { font-size: 0; gap: 0; }
+  .tx-more-wrap { position: relative; display: inline-block; }
+  .tx-more { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: #F6F2EC; color: #8A8177; cursor: pointer; }
+  .tx-more[aria-expanded="true"] { background: #ECE6DA; color: #4B4740; }
+  .tx-menu { position: absolute; right: 0; top: 34px; z-index: 30; display: flex; flex-direction: column; min-width: 120px; padding: 5px; background: #fff; border: 1px solid #ECE5DA; border-radius: 12px; box-shadow: 0 10px 24px rgba(63, 58, 52, 0.14); }
+  .tx-menu button { padding: 9px 12px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; text-align: left; color: #3F3A34; cursor: pointer; }
+  .tx-menu button:hover { background: #F6F2EC; }
+  .tx-menu button.d { color: #B8304F; }
+  .transactions-table-wrap { overflow: visible; }
+  .transactions-page { padding-bottom: 72px; } /* เว้นที่ให้ปุ่มแชตลอย ไม่ทับแถวล่างสุด */
 }
 `;
 
@@ -209,6 +289,20 @@ export default function Transactions() {
 
   // สถานะของหน้าและฟอร์ม
   const [page, setPage] = useState(1);
+  const [fOpen, setFOpen] = useState(false); // มือถือ: แผงตัวกรอง (หมวดหมู่ + ช่วงวันที่) เปิดอยู่ไหม
+  const [noteOpen, setNoteOpen] = useState(null); // มือถือ: แตะบันทึกที่ถูกตัด (…) เพื่อดูข้อความเต็ม
+  const [menuId, setMenuId] = useState(null); // มือถือ: เมนู ⋯ (แก้ไข/ลบ) ของแถวที่เปิดอยู่
+  const toggleNote = (id) => (e) => {
+    const el = e.currentTarget;
+    if (noteOpen === id) setNoteOpen(null);
+    else if (el.scrollWidth > el.clientWidth + 1) setNoteOpen(id); // ข้อความสั้นที่ไม่ถูกตัด แตะแล้วไม่ต้องทำอะไร
+  };
+  useEffect(() => {
+    if (!menuId) return undefined;
+    const close = (e) => { if (!e.target.closest || !e.target.closest('[data-tx-menu]')) setMenuId(null); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [menuId]);
   const [form, setForm] = useState(emptyForm());
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -531,6 +625,39 @@ export default function Transactions() {
     setFilter({ type: '', category_id: '', start: '', end: '' });
   };
 
+  // มือถือ: ช่วงวันที่ลัด / ป้ายตัวกรองที่ใช้อยู่ (กดลบทีละอัน)
+  const todayIso = localIso(new Date());
+  const quickRanges = (() => {
+    const d = new Date();
+    const back = (n) => { const x = new Date(d); x.setDate(d.getDate() - n); return localIso(x); };
+    const ms = localIso(new Date(d.getFullYear(), d.getMonth(), 1));
+    const me = localIso(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+    const ps = localIso(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+    const pe = localIso(new Date(d.getFullYear(), d.getMonth(), 0));
+    return [['today', 'วันนี้', todayIso, todayIso], ['7d', '7 วัน', back(6), todayIso], ['month', 'เดือนนี้', ms, me], ['prev', 'เดือนที่แล้ว', ps, pe]];
+  })();
+  const setRange = (start, end) => { setPage(1); setFilter((f) => ({ ...f, start, end })); };
+  const shortTh = (iso, withYear) => { const [y, m, dd] = iso.split('-').map(Number); return `${dd} ${TH_MON[m - 1]}${withYear ? ` ${String(y + 543).slice(2)}` : ''}`; };
+  const rangeLabel = (() => {
+    const { start, end } = filter;
+    if (start && end) {
+      const q = quickRanges.find(([, , a, b]) => a === start && b === end);
+      if (q) return q[1];
+      if (start === end) return shortTh(start, true);
+      return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))}–${shortTh(end, true)}` : `${shortTh(start, true)} – ${shortTh(end, true)}`;
+    }
+    if (start) return `ตั้งแต่ ${shortTh(start, true)}`;
+    if (end) return `ถึง ${shortTh(end, true)}`;
+    return '';
+  })();
+  const catChip = (() => {
+    if (filter.type === 'saving') return { name: 'การออม' };
+    if (filter.type === 'adjust') return { name: 'ปรับยอด' };
+    const c = filter.category_id && cats.find((x) => String(x.category_id) === String(filter.category_id));
+    return c ? { name: c.name, color: c.color } : null;
+  })();
+  const extraCount = (catChip ? 1 : 0) + (rangeLabel ? 1 : 0);
+
   // เลือกประเภท: ถ้าหมวดที่เลือกค้างอยู่เป็นของอีกประเภท ให้ล้างกลับเป็น "ทุกหมวดหมู่" (รายการหมวดแสดงเฉพาะประเภทที่เลือก)
   const setType = (val) => {
     setPage(1);
@@ -652,9 +779,16 @@ export default function Transactions() {
           )}
         </div>
 
+        {/* มือถือ: ปุ่มประเภทอยู่บนสุดเสมอ (จอคอมอยู่ในแถวตัวกรอง) */}
+        <div className="tx-seg tx-seg-m" role="radiogroup" aria-label="กรองตามประเภท" onKeyDown={typeKey}>
+          {TYPE_OPTIONS.map(([v, label]) => (
+            <button key={v || 'all'} type="button" role="radio" aria-checked={segType === v} tabIndex={segType === v ? 0 : -1} className={segType === v ? 'on' : ''} onClick={() => setType(v)}>{label}</button>
+          ))}
+        </div>
+        <div className={`tx-fwrap${fOpen ? ' f-open' : ''}`}>
         <div className="transaction-filters tx-filter-grid">
 
-          <div className="tx-field tx-wide">
+          <div className="tx-field tx-wide tx-type-field">
             <span>ประเภท</span>
             <div className="tx-seg" role="radiogroup" aria-label="กรองตามประเภท" data-tx-type onKeyDown={typeKey}>
               {TYPE_OPTIONS.map(([v, label]) => (
@@ -708,6 +842,26 @@ export default function Transactions() {
 
         </div>
 
+        {/* มือถือ: ปุ่มเปิดแผงตัวกรอง (ประเภทอยู่ด้านบนเสมอ) */}
+        <button type="button" className={`tx-ftoggle${fOpen ? ' on' : ''}`} aria-expanded={fOpen} onClick={() => setFOpen((v) => !v)} data-tx-ftoggle>
+          <span><IconFilter size={14} /> {extraCount ? <>ตัวกรอง <b className="tx-fbadge">{extraCount}</b></> : 'หมวดหมู่ · ช่วงวันที่'}</span>
+          <span className="tx-fchev">{fOpen ? '▴' : extraCount ? '▾' : 'ทั้งหมด ▾'}</span>
+        </button>
+        {fOpen && (
+          <div className="tx-fact">
+            <button type="button" className="btn btn-sm btn-light" onClick={() => { setPage(1); setFilter((f) => ({ ...f, category_id: '', start: '', end: '', type: SPECIAL_TYPES.includes(f.type) ? '' : f.type })); }}>ล้าง</button>
+            <button type="button" className="btn btn-sm" onClick={() => setFOpen(false)} data-tx-fdone>เสร็จ</button>
+          </div>
+        )}
+        {!fOpen && extraCount > 0 && (
+          <div className="tx-fchips" data-tx-chips>
+            {catChip && <span className="tx-fchip">{catChip.color && <i style={{ background: catChip.color }} />}{catChip.name}<button type="button" aria-label={`ลบตัวกรอง ${catChip.name}`} onClick={() => { setPage(1); setFilter((f) => ({ ...f, category_id: '', type: SPECIAL_TYPES.includes(f.type) ? '' : f.type })); }}>✕</button></span>}
+            {rangeLabel && <span className="tx-fchip">{rangeLabel}<button type="button" aria-label="ลบตัวกรองช่วงวันที่" onClick={() => setRange('', '')}>✕</button></span>}
+            <button type="button" className="tx-clear" onClick={clearFilters}>ล้างทั้งหมด</button>
+          </div>
+        )}
+        </div>
+
         {/* กรอง "การออม": สรุปออมเข้า / ถอนออก / สุทธิ ตามช่วงที่กรอง */}
         {filter.type === 'saving' && savingSum && savingSum.count > 0 && (
           <div className="tx-sav-sum" data-tx-saving-sum>
@@ -725,9 +879,10 @@ export default function Transactions() {
 
             <thead>
               <tr>
-                <th>วันที่</th>
-                <th>หมวดหมู่</th>
-                <th>บันทึก</th>
+                <th className="tx-th-date">วันที่</th>
+                <th className="tx-m-only">รายการ</th>
+                <th className="tx-d-only tx-th-cat">หมวดหมู่</th>
+                <th className="tx-d-only">บันทึก</th>
                 <th className="num">จำนวนเงิน</th>
                 <th className="actions">จัดการ</th>
               </tr>
@@ -763,7 +918,19 @@ export default function Transactions() {
                 <tr key={t.transaction_id} className={isAdjust(t) ? 'tx-adj-row' : undefined}>
 
                   <td data-label="วันที่">
-                    {t.transaction_date}
+                    <span className="tx-d-only">{t.transaction_date}</span>
+                    <span className="tx-m-only tx-dshort"><ShortDate iso={t.transaction_date} /></span>
+                  </td>
+
+                  {/* มือถือ: รวมบันทึก + หมวดไว้คอลัมน์เดียว (จอคอมใช้ 2 คอลัมน์เดิม) */}
+                  <td className="tx-m-only tx-item">
+                    {isAdjust(t) ? (
+                      <><span className={`tx-in${noteOpen === t.transaction_id ? ' open' : ''}`} onClick={toggleNote(t.transaction_id)}>{t.note || 'ปรับยอดเงินคงเหลือ'}</span><span className="tx-ic"><span className="tx-adj-cat"><IconScale />ปรับยอด</span></span></>
+                    ) : isSaving(t) ? (
+                      <><span className={`tx-in${noteOpen === t.transaction_id ? ' open' : ''}`} onClick={toggleNote(t.transaction_id)}>{t.type === 'withdraw' ? 'ถอนจากเป้า' : 'ออมเข้าเป้า'} {t.goal_name}{t.goal_state === 'deleted' ? ' (ลบเป้าแล้ว)' : ''}</span><span className="tx-ic"><span className={`tx-sav-cat${t.type === 'withdraw' ? ' w' : ''}`}><IconGoal />การออม</span>{t.reason ? ` · ${t.reason}` : ''}</span></>
+                    ) : (
+                      <><span className={`tx-in${t.note ? '' : ' none'}${noteOpen === t.transaction_id ? ' open' : ''}`} onClick={toggleNote(t.transaction_id)}>{t.note || '-'}</span><span className="tx-ic"><span className="dot" style={{ background: t.category_color }} />{t.category_name}{t.goal_used > 0 && <span className="tx-fund-tag"><IconGoalSm />จ่ายจากเงินออม</span>}</span></>
+                    )}
                   </td>
 
                   {isAdjust(t) ? (
@@ -819,6 +986,18 @@ export default function Transactions() {
                   </td>
 
                   <td data-label="จัดการ" className="actions">
+                    {/* มือถือ: ปุ่ม ⋯ เปิดเมนูแก้ไข/ลบ (จอคอมใช้ปุ่มเดิม) */}
+                    {!(isSaving(t) && !t.editable && !t.deletable) && (
+                      <span className="tx-m-only tx-more-wrap" data-tx-menu>
+                        <button type="button" className="tx-more" aria-label="ตัวเลือก" aria-expanded={menuId === t.transaction_id} onClick={() => setMenuId(menuId === t.transaction_id ? null : t.transaction_id)} data-tx-more><IconMore /></button>
+                        {menuId === t.transaction_id && (
+                          <span className="tx-menu" role="menu">
+                            {!(isSaving(t) && !t.editable) && <button type="button" role="menuitem" onClick={() => { setMenuId(null); startEdit(t); }}>แก้ไข</button>}
+                            <button type="button" role="menuitem" className="d" onClick={() => { setMenuId(null); remove(t); }}>ลบ</button>
+                          </span>
+                        )}
+                      </span>
+                    )}
                     {isSaving(t) && !t.editable && t.deletable ? (
                       <span className="tx-actions">
                         <button className="btn btn-sm btn-danger tx-act" aria-label="ลบ" title="ลบ (ยกเลิกการย้ายเงินกลับ)" onClick={() => remove(t)}>

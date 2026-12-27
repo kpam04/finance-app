@@ -307,7 +307,8 @@ const css = `
 .pl-col > .card.pl-beh.closed { padding-top: 12px; padding-bottom: 12px; }
 .pl-cols .pl-beh-grid { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 900px) {
-  .pl-cols { display: flex; flex-direction: column; }
+  .pl-cols { display: flex; flex-direction: column; align-items: stretch; }
+  .pl-col > * { width: 100%; box-sizing: border-box; }
   .pl-col { display: contents; }
   .pl-col > [data-unusual-card] { order: 1; } .pl-col > .pl-beh { order: 2; } .pl-col > [data-plan-advice] { order: 3; } .pl-col > .pl-side { order: 4; }
 }

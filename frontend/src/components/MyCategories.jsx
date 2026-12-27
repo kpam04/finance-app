@@ -34,6 +34,21 @@ const css = `
 .mc-confirm .mc-question { color: #111827; font-weight: 600; }
 .mc-confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
 @media (max-width: 520px) { .mc-actions { width: 100%; } }
+.mc-bi { display: none; }
+@media (max-width: 640px) {
+  .mc-d-only { display: none; }
+  .mc-head { flex-wrap: nowrap; align-items: center; }
+  .mc-add { flex: none; padding: 7px 14px; font-size: 13.5px; }
+  .mc-row { flex-wrap: nowrap; gap: 10px; padding: 10px 0; border-top-color: #F0EBE0; }
+  .mc-dot { width: 10px; height: 10px; flex-basis: 10px; }
+  .mc-name { font-size: 14.5px; }
+  .mc-meta { font-size: 11.5px; color: #9a9184; }
+  .mc-actions { width: auto !important; flex-wrap: nowrap; flex: none; gap: 6px; }
+  .mc-actions .btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-height: 32px; padding: 0; }
+  .mc-bt { display: none; }
+  .mc-bi { display: inline-flex; }
+}
+}
 `;
 
 const totalUsage = (u) => (u ? (u.transactions || 0) + (u.budgets || 0) + (u.recurring || 0) : 0);
@@ -143,7 +158,7 @@ export default function MyCategories() {
             </p>
           )}
         </div>
-        <button type="button" className="btn" data-add-category disabled={full} onClick={() => setModal({})}>+ เพิ่มหมวดหมู่</button>
+        <button type="button" className="btn mc-add" data-add-category disabled={full} onClick={() => setModal({})}>+ เพิ่ม<span className="mc-d-only">หมวดหมู่</span></button>
       </div>
 
       {notice && (
@@ -174,12 +189,13 @@ export default function MyCategories() {
                         {c.hidden && <span className="mc-badge">ซ่อนอยู่</span>}
                       </div>
                       <div className="mc-meta">
-                        {used === 0 ? 'ยังไม่เคยถูกใช้' : `ใช้แล้ว: รายการ ${c.usage.transactions || 0} · งบ ${c.usage.budgets || 0} · รายการประจำ ${c.usage.recurring || 0}`}
+                        {used === 0 ? 'ยังไม่เคยถูกใช้' : <><span className="mc-d-only">ใช้แล้ว: </span>รายการ {c.usage.transactions || 0} · งบ {c.usage.budgets || 0} · <span className="mc-d-only">รายการ</span>ประจำ {c.usage.recurring || 0}</>}
                       </div>
                     </div>
+                    {/* มือถือ: ปุ่มเหลือแค่ไอคอน (จอคอมแสดงข้อความ) */}
                     <div className="mc-actions">
-                      {c.hidden && <button type="button" className="btn btn-sm btn-light" data-restore onClick={() => restore(c)}>แสดงอีกครั้ง</button>}
-                      <button type="button" className="btn btn-sm btn-light" data-edit onClick={() => { setNotice(null); setModal({ cat: c }); }}>แก้ไข</button>
+                      {c.hidden && <button type="button" className="btn btn-sm btn-light" data-restore onClick={() => restore(c)} aria-label={`แสดงหมวด ${c.name} อีกครั้ง`} title="แสดงอีกครั้ง"><span className="mc-bi" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg></span><span className="mc-bt">แสดงอีกครั้ง</span></button>}
+                      <button type="button" className="btn btn-sm btn-light" data-edit onClick={() => { setNotice(null); setModal({ cat: c }); }} aria-label={`แก้ไขหมวด ${c.name}`} title="แก้ไข"><span className="mc-bi" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg></span><span className="mc-bt">แก้ไข</span></button>
                       <button
                         type="button"
                         className="btn btn-sm btn-danger"
@@ -187,8 +203,9 @@ export default function MyCategories() {
                         disabled={c.hidden && used > 0}
                         title={c.hidden && used > 0 ? 'ลบถาวรไม่ได้ เพราะยังมีข้อมูลเก่าใช้หมวดนี้อยู่' : undefined}
                         onClick={() => { setDeleteError(''); setDeleteTarget(c); }}
+                        aria-label={`ลบหมวด ${c.name}`}
                       >
-                        ลบ
+                        <span className="mc-bi" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></svg></span><span className="mc-bt">ลบ</span>
                       </button>
                     </div>
                   </div>

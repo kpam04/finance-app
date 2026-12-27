@@ -12,6 +12,11 @@ const baht0 = (n) => (n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2
 const fmt = (n) =>
   (n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// จำนวนเงินในการ์ดสรุป: ตัวเลขหลัก + สตางค์ (มือถือแสดงสตางค์ตัวเล็ก)
+const Money = ({ n, sign = '' }) => { const [i, d] = fmt(n).split('.'); return <>{sign}฿{i}<span className="sum-dec">.{d}</span></>; };
+// ตัวเลขรองใต้ตัวเลขหลัก: จอคอมแสดงสตางค์ / มือถือปัดเป็นบาท
+const Money2 = ({ n, sign = '' }) => <><span className="m-full">{sign}฿{fmt(n)}</span><span className="m-short">{sign}฿{Math.round(n || 0).toLocaleString('th-TH')}</span></>;
+
 const monthShort = (ym) => {
   const [y, m] = ym.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleString('th-TH', { month: 'short' });
@@ -504,6 +509,35 @@ const spendCss = `
   .sum-r > b { align-self: flex-start; }
   .sum-r b { font-weight: 600; color: #4B4740; }
   @media (max-width: 480px) { .sum-c { padding: 16px 18px !important; gap: 10px; } .sum-t { font-size: 14px; } .sum-v { font-size: 26px; } .sum-r { font-size: 13px; } }
+  .sum-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .sum-h .sum-t { margin-bottom: 0; }
+  .sum-h + .sum-v { margin-top: 4px; }
+  .sum-act, .sum-m, .m-short { display: none !important; }
+  .sum-bar { display: block !important; height: 6px; border-radius: 9px; background: #EFE9DF; overflow: hidden; }
+  .sum-bar i { display: block; height: 100%; border-radius: 9px; }
+  .sum-more { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: #5E7558; cursor: pointer; }
+  /* มือถือ: การ์ดสรุป 2×2 + การ์ดงบ / ปุ่มปรับยอด-ดูงบขึ้นไปข้างหัวข้อ / แถบงบยาวด้านล่างแสดงเฉพาะตอนเปิดดูแยกหมวด */
+  @media (max-width: 640px) {
+    .sum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; margin-bottom: 12px !important; }
+    .sum-m { display: flex !important; }
+    .sum-c { padding: 12px 12px 11px !important; gap: 8px; }
+    .sum-t { font-size: 12.5px; }
+    .sum-v { font-size: 21px; }
+    .sum-v-s { font-size: 15px; color: #8A8177; white-space: normal; }
+    .sum-dec { font-size: 13px; font-weight: 600; }
+    .sum-r { gap: 3px; padding-top: 7px; font-size: 11.5px; white-space: normal; line-height: 1.5; }
+    .sum-r > span { display: block; }
+    .sum-r-b { border-top: 0; padding-top: 0; }
+    .sum-act { display: inline-flex !important; padding: 2px 8px !important; font-size: 11.5px !important; flex: none; text-decoration: none !important; }
+    .sum-act-d { display: none !important; }
+    .m-full { display: none !important; }
+    .m-short { display: inline !important; }
+    .sp-pair > .sp-strip { display: none !important; }
+    .sp-pair.open > .sp-strip { display: block !important; }
+    .sp-pair.open > .sp-strip .sp-head, .sp-pair.open > .sp-strip .sp-meter { display: none; }
+    .sp-pair.open > .sp-strip .sp-list { margin-top: 0; padding-top: 0; border-top: 0; }
+  }
+  @media (max-width: 340px) { .sum-v { font-size: 18px; } .sum-dec { font-size: 11px; } }
   .sp-pair { display: grid; gap: 16px; margin: -4px 0 16px; }
   .sp-pair.two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   .sp-pair.two.open { align-items: start; }
@@ -559,7 +593,8 @@ export default function Dashboard() {
   const [planSummary, setPlanSummary] = useState(null); // สรุปการวางแผน (เฉพาะเดือนปัจจุบัน) โหลดแยก ถ้าโหลดไม่ได้ก็ไม่กระทบแดชบอร์ด
   const [spendOpen, setSpendOpen] = useState(false); // แถบ "ใช้ได้อีก": เปิดดูยอดเหลือแยกหมวด (เปิดหน้ามาหุบไว้ก่อน)
   const [nextBill, setNextBill] = useState(null); // บิลผ่อนถัดไป (เฉพาะเดือนปัจจุบัน)
-  const [spendable, setSpendable] = useState(null); // "ใช้ได้อีก" ตามงบ (เฉพาะเดือนปัจจุบัน) โหลดแยก ไม่กระทบแดชบอร์ดถ้าล้มเหลว
+  const [spendable, setSpendable] = useState(null);
+  const [spendReady, setSpendReady] = useState(false); // โหลดงบเสร็จแล้ว (การ์ดงบบนมือถือ: มีงบ / ชวนตั้งงบ) // "ใช้ได้อีก" ตามงบ (เฉพาะเดือนปัจจุบัน) โหลดแยก ไม่กระทบแดชบอร์ดถ้าล้มเหลว
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0); // เพิ่มเมื่อปรับยอดคงเหลือ → โหลดสรุปใหม่
@@ -609,9 +644,11 @@ export default function Dashboard() {
       return undefined;
     }
     let live = true;
+    setSpendReady(false);
     api.get('/dashboard/spendable')
       .then((r) => { if (live) setSpendable(r.data.data); })
-      .catch(() => { if (live) setSpendable(null); });
+      .catch(() => { if (live) setSpendable(null); })
+      .finally(() => { if (live) setSpendReady(true); });
     // บิลผ่อนถัดไป (บรรทัดเล็กใต้แถบ "ใช้ได้อีก")
     api.getInstallments()
       .then((r) => { if (live) setNextBill((r && r.data && r.data.summary && r.data.summary.next_bill) || null); })
@@ -702,47 +739,51 @@ export default function Dashboard() {
       {header}
 
       {/* การ์ดสรุปยอด 3 ใบ: รายรับ (+ ยอดยกมา) / รายจ่าย / ยอดคงเหลือ */}
-      <div style={grid(3)}>
+      <div className="sum-grid" style={grid(3)}>
         <div className="sum-c" style={{ ...cardStyle, borderLeft: '4px solid #16a34a' }}>
           <div className="sum-l">
             <div className="sum-t">รายรับ{monthWord}</div>
-            <div className="sum-v" style={{ color: '#16a34a' }}>฿{fmt(summary.total_income)}</div>
+            <div className="sum-v" style={{ color: '#16a34a' }}><Money n={summary.total_income} /></div>
           </div>
           {/* ตัวเลขใหญ่คือรายรับของเดือนนี้ล้วน ๆ ยอดยกมากับยอดรวมแสดงด้านขวา (ซ่อนเมื่อยอดยกมาเป็นศูนย์) */}
           {hasCarry && opening !== 0 && (
             <div className="sum-r" data-carry-line>
-              <span data-carry-opening>ยอดยกมา <b style={{ color: opening < 0 ? '#D0661A' : '#0369a1' }}>฿{fmt(opening)}</b></span>
-              <span data-carry-total>รวมทั้งหมด <b>฿{fmt(round2(opening + summary.total_income))}</b></span>
+              <span data-carry-opening>ยอดยกมา <b style={{ color: opening < 0 ? '#D0661A' : '#0369a1' }}><Money2 n={opening} /></b></span>
+              <span data-carry-total><span className="m-full">รวมทั้งหมด</span><span className="m-short">รวม</span> <b><Money2 n={round2(opening + summary.total_income)} /></b></span>
             </div>
           )}
         </div>
         <div className="sum-c" style={{ ...cardStyle, borderLeft: '4px solid #EE8A3C' }}>
           <div className="sum-l">
             <div className="sum-t">รายจ่าย{monthWord}</div>
-            <div className="sum-v" style={{ color: '#D0661A' }}>฿{fmt(summary.total_expense)}</div>
+            <div className="sum-v" style={{ color: '#D0661A' }}><Money n={summary.total_expense} /></div>
           </div>
           {/* เทียบกับเดือนก่อน: ลดลง = เขียว, เพิ่มขึ้น = ส้ม */}
           {(changeLabel || prevExpense > 0) && (
             <div className="sum-r">
               {changeLabel && <b data-expense-change style={{ color: changeLabel.color }}>{changeLabel.text}</b>}
-              {prevExpense > 0 && <span data-expense-prev>เดือนก่อนใช้ <b>฿{fmt(prevExpense)}</b></span>}
+              {prevExpense > 0 && <span data-expense-prev>เดือนก่อนใช้ <b><Money2 n={prevExpense} /></b></span>}
             </div>
           )}
         </div>
         <div className="sum-c" style={{ ...cardStyle, borderLeft: '4px solid #4f46e5' }}>
           <div className="sum-l">
-            <div className="sum-t">เงินคงเหลือ</div>
-            <div className="sum-v" style={{ color: closing < 0 ? '#D0661A' : '#4f46e5' }}>฿{fmt(closing)}</div>
+            <div className="sum-h">
+              <div className="sum-t">เงินคงเหลือ</div>
+              {/* มือถือ: ปุ่มปรับยอดอยู่ข้างหัวข้อ (จอคอมอยู่ด้านล่าง) */}
+              {isCurView && hasCarry && <button type="button" className="dash-adj sum-act" onClick={() => setAdjustOpen(true)} title="ปรับยอดให้ตรงกับเงินที่มีจริง">ปรับยอด</button>}
+            </div>
+            <div className="sum-v" style={{ color: closing < 0 ? '#D0661A' : '#4f46e5' }}><Money n={closing} /></div>
           </div>
           {hasCarry && (
             <div className="sum-r">
-              <span>{monthNet < 0 ? `${isCurView ? 'เดือนนี้' : 'เดือนนั้น'}เงินลดลง` : `${isCurView ? 'เดือนนี้' : 'เดือนนั้น'}เงินเพิ่มขึ้น`} <b style={{ color: monthNet < 0 ? '#D0661A' : '#16a34a' }}>{monthNet >= 0 ? '+' : '−'}฿{fmt(Math.abs(monthNet))}</b></span>
+              <span>{monthNet < 0 ? `${isCurView ? 'เดือนนี้' : 'เดือนนั้น'}เงินลดลง` : `${isCurView ? 'เดือนนี้' : 'เดือนนั้น'}เงินเพิ่มขึ้น`} <b style={{ color: monthNet < 0 ? '#D0661A' : '#16a34a' }}><Money2 n={Math.abs(monthNet)} sign={monthNet >= 0 ? '+' : '−'} /></b></span>
               {/* ปรับยอดคงเหลือของเดือนนี้ (ไม่ใช่รายรับ-รายจ่าย แสดงแยกให้เห็นว่าทำไมยอดเปลี่ยน) */}
               {Math.abs(summary.adjust_month || 0) >= 0.01 && (
                 <span data-adjust-month>ปรับยอด <b style={{ color: '#6F6860' }}>{summary.adjust_month > 0 ? '+' : '−'}฿{fmt(Math.abs(summary.adjust_month))}</b></span>
               )}
               {isCurView && (
-                <button type="button" className="dash-adj" onClick={() => setAdjustOpen(true)} title="ปรับยอดให้ตรงกับเงินที่มีจริง" data-adjust-open>
+                <button type="button" className="dash-adj sum-act-d" onClick={() => setAdjustOpen(true)} title="ปรับยอดให้ตรงกับเงินที่มีจริง" data-adjust-open>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></svg>
                   ปรับยอด
                 </button>
@@ -750,6 +791,39 @@ export default function Dashboard() {
             </div>
           )}
         </div>
+        {/* การ์ดที่ 4 เฉพาะมือถือ (เดือนปัจจุบัน): งบเดือนนี้ / ชวนตั้งงบ — จอคอมใช้แถบงบด้านล่างเหมือนเดิม */}
+        {isCurView && spendReady && (spendable && spendable.has_budget ? (() => {
+          const over = spendable.available < 0;
+          const pct = spendable.limit > 0 ? Math.min(100, (spendable.spent / spendable.limit) * 100) : 0;
+          const cats = spendable.categories || [];
+          return (
+            <div className="sum-c sum-m" style={{ ...cardStyle, borderLeft: `4px solid ${over ? '#E2A27E' : '#9AAB91'}` }} data-sum-budget>
+              <div className="sum-l">
+                <div className="sum-h">
+                  <div className="sum-t">งบเดือนนี้</div>
+                  <Link to="/budgets" className="dash-adj sum-act">ดูงบ</Link>
+                </div>
+                <div className="sum-v" style={{ color: over ? '#D0661A' : '#3F3A34' }}>฿{Math.round(Math.abs(spendable.available)).toLocaleString('th-TH')}<span className="sum-dec"> {over ? 'เกินงบ' : 'เหลือ'}</span></div>
+              </div>
+              <div className="sum-r sum-r-b">
+                <span className="sum-bar" aria-hidden="true"><i style={{ width: `${pct}%`, background: over ? '#E2A27E' : '#9AAB91' }} /></span>
+                <span>ใช้ไป <b>฿{Math.round(spendable.spent).toLocaleString('th-TH')}</b> จาก ฿{Math.round(spendable.limit).toLocaleString('th-TH')}</span>
+                {cats.length > 0 && <button type="button" className="sum-more" aria-expanded={spendOpen} onClick={() => setSpendOpen((v) => !v)} data-sum-budget-toggle>{spendOpen ? 'ซ่อนแยกหมวด ▴' : 'ดูแยกหมวด ▾'}</button>}
+              </div>
+            </div>
+          );
+        })() : (
+          <div className="sum-c sum-m" style={{ ...cardStyle, borderLeft: '4px solid #D6CFC4' }} data-sum-budget-empty>
+            <div className="sum-l">
+              <div className="sum-h">
+                <div className="sum-t">งบเดือนนี้</div>
+                <Link to="/budgets" className="dash-adj sum-act">ตั้งงบ</Link>
+              </div>
+              <div className="sum-v sum-v-s">ยังไม่ได้ตั้งงบ</div>
+            </div>
+            <div className="sum-r"><span>ตั้งงบไว้ ระบบจะบอกว่าเหลือใช้ได้เท่าไหร่</span></div>
+          </div>
+        ))}
       </div>
 
       {/* แถบ "ใช้ได้อีก" ตามงบ (เฉพาะเดือนปัจจุบัน และมีงบอย่างน้อย 1 หมวด) กดลูกศรเพื่อดูยอดเหลือแยกหมวด */}
