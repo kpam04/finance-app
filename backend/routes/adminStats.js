@@ -1,6 +1,8 @@
 const express = require('express');
 const AiEvent = require('../models/AiEvent');
 const Ticket = require('../models/Ticket');
+const UserTerm = require('../models/UserTerm');
+const TermUse = require('../models/TermUse');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const support = require('../services/support');
@@ -23,11 +25,24 @@ const inRange = (r) => (r.since ? { createdAt: { $gte: r.since } } : {});
 const loadAi = (r) => AiEvent.find(inRange(r)).select(AI_FIELDS).sort({ createdAt: 1 }).limit(MAX_ROWS).lean();
 const loadTickets = (r) => Ticket.find(inRange(r)).select(TICKET_FIELDS).sort({ createdAt: 1 }).limit(MAX_ROWS).lean();
 
+// คำที่ระบบเรียนรู้จากการแก้หมวดของผู้ใช้ (ตัวเลขรวม ไม่มีตัวคำ/ตัวตน)
+//  learned = คำที่จำอยู่ตอนนี้ทั้งระบบ / learned_new = จำใหม่ในช่วง / used, kept = ครั้งที่ระบบเลือกหมวดจากคำที่จำได้ และผู้ใช้ใช้หมวดนั้น
+async function termStats(r) {
+  const [learned, users, learnedNew, used, kept] = await Promise.all([
+    UserTerm.countDocuments({}),
+    UserTerm.distinct('user').then((x) => x.length),
+    UserTerm.countDocuments(inRange(r)),
+    TermUse.countDocuments(inRange(r)),
+    TermUse.countDocuments({ ...inRange(r), kept: true }),
+  ]);
+  return { learned, users, learned_new: learnedNew, used, kept, kept_pct: used ? Math.round((kept / used) * 1000) / 10 : null };
+}
+
 router.get('/ai', wrap(async (req, res) => {
   const r = rangeOf(req.query.range);
   if (r.error) return bad(res, r.error);
-  const [events, tickets] = await Promise.all([loadAi(r), loadTickets(r)]);
-  res.json({ success: true, range: r.key, data: aiSummary(events, tickets, { since: r.since }) });
+  const [events, tickets, terms] = await Promise.all([loadAi(r), loadTickets(r), termStats(r)]);
+  res.json({ success: true, range: r.key, data: { ...aiSummary(events, tickets, { since: r.since }), terms } });
 }));
 
 router.get('/tickets', wrap(async (req, res) => {

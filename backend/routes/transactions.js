@@ -13,6 +13,7 @@ const { checkFrequency } = require('../services/frequency');
 const { bangkokToday } = require('../services/plan/dateUtil');
 const aiStats = require('../services/aiStats');
 const { learnTerm } = require('../services/terms');
+const TermUse = require('../models/TermUse');
 const { balanceBefore, nextMonthStart, thaiToday, round2 } = require('../services/balance');
 
 const UNUSUAL_FLAGS = ['warned', 'corrected'];
@@ -277,6 +278,8 @@ router.post('/', async (req, res) => {
 
     // ผู้ใช้แก้หมวดเองในการ์ดยืนยัน → จำคำจากบันทึกช่วยจำไว้เลือกหมวดครั้งหน้า (ไม่รอผล)
     if (req.body.learn_term === true && (type === 'expense' || type === 'income')) learnTerm(req.userId, noteCheck.value, category_id, type);
+    // สถิติ: ระบบเลือกหมวดจากคำที่จำได้ แล้วผู้ใช้ใช้หมวดนั้น (kept) หรือเปลี่ยน (changed) — ไม่รอผล
+    if (req.body.term_used === 'kept' || req.body.term_used === 'changed') TermUse.create({ user: req.userId, kept: req.body.term_used === 'kept' }).catch(() => {});
     // ขั้นที่ 5 จะเพิ่มการตรวจงบประมาณตรงนี้
     if (type === 'expense') await checkBudgetAlert(req.userId, category_id, date);
     spikeCheck(req.userId, t);

@@ -128,34 +128,47 @@ function AiTab({ d }) {
   const c = d.cards;
   const resp = d.responders;
   const maxEdit = Math.max(...d.edits.map((e) => e.pct || 0), 1);
+  // ตัวสำรอง (Gemini) ปิดใช้แล้ว: แสดงคอลัมน์ "ใช้ตัวสำรอง" เฉพาะเมื่อช่วงที่เลือกมีข้อมูลเก่าที่เคยใช้
+  const hasFallback = d.tasks.some((t) => t.fallback > 0);
   return (
     <>
       <div className="st-cards">
         <Card t="เรียกใช้ AI ทั้งหมด" v={num(c.total)} u="ครั้ง" s={`จากผู้ใช้ ${c.users} คน${c.rejected ? ` · ไม่นับที่ติดโควตา ${c.rejected} ครั้ง` : ''}`} />
-        <Card t="สำเร็จ" v={c.ok_pct == null ? '–' : pctTxt(c.ok_pct).replace('%', '')} u={c.ok_pct == null ? '' : '%'} s={c.fallback_ok ? `รวมที่ใช้ตัวสำรองแล้วสำเร็จ ${c.fallback_ok} ครั้ง` : 'ไม่ต้องใช้ตัวสำรอง'} />
+        <Card t="สำเร็จ" v={c.ok_pct == null ? '–' : pctTxt(c.ok_pct).replace('%', '')} u={c.ok_pct == null ? '' : '%'} s={c.fallback_ok ? `รวมที่ใช้ตัวสำรองแล้วสำเร็จ ${c.fallback_ok} ครั้ง` : ''} />
         <Card t="เวลาตอบเฉลี่ย" v={c.avg_ms == null ? '–' : sec(c.avg_ms).toFixed(1)} u={c.avg_ms == null ? '' : 'วินาที'} s={c.p90_ms ? `9 ใน 10 ครั้งเร็วกว่า ${sec(c.p90_ms).toFixed(1)} วินาที` : ''} />
         <Card t="ยืนยันโดยไม่ต้องแก้" v={c.unedited_pct == null ? '–' : pctTxt(c.unedited_pct).replace('%', '')} u={c.unedited_pct == null ? '' : '%'} s={c.confirmed ? `จาก ${num(c.confirmed)} รายการที่ AI อ่านให้` : 'ยังไม่มีรายการที่ยืนยัน'} />
       </div>
       <div className="st-g">
         <div className="st-box" data-st-tasks>
           <div className="st-ct">แยกตามงาน<small>ความแม่น = ไม่ต้องแก้ / ชอบ / ตรงกับแอดมิน</small></div>
-          {d.tasks.length === 0 ? <div className="st-empty">ยังไม่มีการเรียกใช้ AI ในช่วงนี้</div> : (
+          {d.tasks.length === 0 && !(d.terms && (d.terms.used || d.terms.learned)) ? <div className="st-empty">ยังไม่มีการเรียกใช้ AI ในช่วงนี้</div> : (
             <table className="st-t">
-              <thead><tr><th>งาน</th><th>ครั้ง</th><th>สำเร็จ</th><th>ใช้ตัวสำรอง</th><th>เวลาเฉลี่ย</th><th>ความแม่น</th></tr></thead>
+              <thead><tr><th>งาน</th><th>ครั้ง</th><th>สำเร็จ</th>{hasFallback && <th>ใช้ตัวสำรอง</th>}<th>เวลาเฉลี่ย</th><th>ความแม่น</th></tr></thead>
               <tbody>
                 {d.tasks.map((t) => (
                   <tr key={t.kind} data-st-task={t.kind}>
                     <td><b>{TASK_TH[t.kind][0]}</b>{t.kind === 'parse-text' ? <span>พิมพ์ {t.typed} · พูด {t.voice}</span> : TASK_TH[t.kind][1] && <span>{TASK_TH[t.kind][1]}</span>}</td>
                     <td>{num(t.total)}</td>
                     <td>{pctTxt(t.ok_pct)}</td>
-                    <td>{t.fallback || '–'}</td>
+                    {hasFallback && <td>{t.fallback || '–'}</td>}
                     <td>{secTxt(t.avg_ms)}</td>
                     <td>{t.accuracy && t.accuracy.n ? <>{pctTxt(t.accuracy.pct)}<span>{BASIS_TH[t.accuracy.basis]}{t.accuracy.basis === 'liked' ? ` (${t.accuracy.n} คะแนน)` : ` (${num(t.accuracy.n)})`}</span></> : <span>ยังไม่มีข้อมูล</span>}</td>
                   </tr>
                 ))}
+                {d.terms && (d.terms.used > 0 || d.terms.learned > 0) && (
+                  <tr data-st-task="terms">
+                    <td><b>คำที่ระบบเรียนรู้</b><span>จำได้ {num(d.terms.learned)} คำ จากผู้ใช้ {num(d.terms.users)} คน{d.terms.learned_new ? ` · ใหม่ในช่วงนี้ ${num(d.terms.learned_new)}` : ''}</span></td>
+                    <td>{num(d.terms.used)}</td>
+                    <td>–</td>
+                    {hasFallback && <td>–</td>}
+                    <td>–</td>
+                    <td>{d.terms.used ? <>{pctTxt(d.terms.kept_pct)}<span>ใช้หมวดที่ระบบเลือก ({num(d.terms.used)})</span></> : <span>ยังไม่มีข้อมูล</span>}</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
+          {d.terms && d.terms.used > 0 && <div className="st-note" style={{ marginTop: 8, fontSize: 12, color: '#9a9184' }}>คำที่ระบบเรียนรู้: “ครั้ง” = ระบบเลือกหมวดจากคำที่จำได้ ไม่ได้เรียก AI</div>}
         </div>
         <div className="st-box">
           <div className="st-ct">ใครเป็นผู้ตอบ</div>

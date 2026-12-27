@@ -439,7 +439,8 @@ export default function Transactions() {
   const confirmAiDraft = async (data, meta) => {
     const evId = await statsEventId(aiDraft); // ผูกรายการกับบันทึกสถิติ (ใช้นับ "แก้ทีหลัง") ไม่มีก็บันทึกตามปกติ
     const learn = editedFields(aiDraft, data).category; // แก้หมวดเองในการ์ดยืนยัน → ให้หลังบ้านจำคำจากบันทึกช่วยจำ
-    await api.createTransaction({ ...data, ...(evId ? { ai_event_id: evId } : {}), ...(learn ? { learn_term: true } : {}) });
+    const termUsed = aiDraft && aiDraft.term ? (learn ? 'changed' : 'kept') : null; // สถิติ: หมวดที่เลือกจากคำที่ระบบจำได้ ผู้ใช้ใช้ต่อหรือเปลี่ยน
+    await api.createTransaction({ ...data, ...(evId ? { ai_event_id: evId } : {}), ...(learn ? { learn_term: true } : {}), ...(termUsed ? { term_used: termUsed } : {}) });
     if (learn) setTimeout(loadTerms, 800); // หลังบ้านจำคำแบบไม่รอผล
 
     reportAi(aiDraft, 'confirmed', data);
