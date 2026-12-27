@@ -37,3 +37,5 @@ backend/scripts/clearUserData.js
 backend/scripts/resetOwnerPassword.js
 backend/scripts/chatBenchmark.js
 backend/scripts/chat-benchmark-*.csv
+backend/scripts/seedFrequency.js
+backend/scripts/.demo-frequency.json

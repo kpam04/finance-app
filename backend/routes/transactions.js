@@ -9,6 +9,7 @@ const checkBudgetAlert = require('../services/budgetAlert');
 const { parseAmount, cleanNote, yearInRange } = require('../utils/inputRules');
 const { syncFromTransaction } = require('./installments');
 const { statsFor, checkCategorySpike } = require('../services/unusual');
+const { checkFrequency } = require('../services/frequency');
 const { bangkokToday } = require('../services/plan/dateUtil');
 const aiStats = require('../services/aiStats');
 const { learnTerm } = require('../services/terms');
@@ -19,6 +20,10 @@ const UNUSUAL_FLAGS = ['warned', 'corrected'];
 const spikeCheck = (userId, t) => {
   if (t.type !== 'expense' || t.goal_used > 0 || t.date.toISOString().slice(0, 7) !== bangkokToday().slice(0, 7)) return;
   checkCategorySpike(userId, t.category).catch((e) => console.error('[spike]', e.message));
+  // ซื้อถี่ผิดปกติ (เฉพาะรายจ่ายที่จดเองใน 7 วันล่าสุด)
+  const today = bangkokToday();
+  const iso = t.date.toISOString().slice(0, 10);
+  if (!t.recurring && !t.installment && !t.month_total && !t.goal && iso <= today && Date.parse(today) - Date.parse(iso) < 7 * 86400000) checkFrequency(userId, { todayIso: today, categoryId: t.category }).catch((e) => console.error('[freq]', e.message));
 };
 
 const router = express.Router();

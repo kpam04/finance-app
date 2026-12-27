@@ -174,6 +174,7 @@ export const api = {
 
   // วางแผน: วิเคราะห์พฤติกรรม + เป้าหมายการออม + ให้ AI เขียนคำแนะนำจากตัวเลขสรุป (ผู้ใช้กดเอง)
   getPlanOverview: (month) => request('/plan/overview', { params: { month } }),
+  dismissFreq: (id) => request(`/plan/freq/${id}/dismiss`, { method: 'POST' }),
   getPlanSummary: () => request('/plan/summary'),
   planAdvice: (signal) => request('/plan/advice', { method: 'POST', body: {}, signal }),
   planAdviceFeedback: (data) => request('/plan/advice/feedback', { method: 'PUT', body: data }),

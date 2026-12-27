@@ -181,6 +181,9 @@ function filterFromQuery(search) {
     f.start = `${m[1]}-${m[2]}-01`;
     f.end = `${m[1]}-${m[2]}-${String(last).padStart(2, '0')}`;
   }
+  // ช่วงวันที่ (เช่น ?from=2026-12-21&to=2026-12-27 จากการ์ด "ซื้อถี่กว่าปกติ")
+  const okIso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  if (okIso(q.get('from')) && okIso(q.get('to')) && q.get('from') <= q.get('to')) { f.start = q.get('from'); f.end = q.get('to'); }
   const c = q.get('category') || '';
   if (/^[a-f0-9]{24}$/i.test(c)) { f.category_id = c; f.type = 'expense'; }
   return f;

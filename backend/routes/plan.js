@@ -25,6 +25,8 @@ const { todayTH } = require('../services/recurringRunner');
 const { installmentFacts } = require('../services/plan/instFacts');
 const { dataSignature, goalsSignature, isStale } = require('../services/plan/signature');
 const { generateAdvice, polishText } = require('../services/plan/aiAdvice');
+const { unusualSummary } = require('../services/unusualSummary');
+const { dismissAlert } = require('../services/frequency');
 const { policyAccepted } = require('../utils/policy');
 const { PLAN_CONSENT_VERSION, MAX_GOALS, MAX_GOAL_NAME, MAX_GOAL_YEARS } = require('../services/plan/constants');
 const { bangkokToday, monthKeyOf, parseMonthKey, addMonths, addYearsIso, validIso } = require('../services/plan/dateUtil');
@@ -167,11 +169,13 @@ router.get('/overview', async (req, res) => {
     // รายจ่ายที่จดเองทุกเดือนแต่ยังไม่ได้ตั้งเป็นรายการประจำ (เฉพาะเดือนปัจจุบัน) → คำแนะนำ 1 ข้อ + แจ้งกระดิ่งครั้งเดียวต่อรายการ
     const recSug = analysis.is_current ? await suggestionsFor(req.userId, todayTH().toISOString().slice(0, 10)).catch(() => []) : [];
     if (recSug.length) notifySuggestions(req.userId, recSug).catch((e) => console.error('[plan/rec-suggest]', e.message));
+    // การ์ด "รายการที่ต่างจากปกติ" (แพงกว่าปกติ + ซื้อถี่) — พลาดได้ ไม่ให้หน้าวางแผนล้ม
+    const unusual = await unusualSummary(req.userId, { monthKey: analysis.month, isCurrent: analysis.is_current, todayIso: bangkokToday() }).catch((e) => { console.error('[plan/unusual]', e.message); return null; });
     res.json({
       success: true,
       data: {
         month: analysis.month, current_month: currentMonth, is_current: analysis.is_current, analysis, goals: goalEvals, achievements, max_goals: MAX_GOALS,
-        installments: inst, budget_category_ids: [...ctx.budgetCats],
+        installments: inst, budget_category_ids: [...ctx.budgetCats], unusual,
         rules_advice: decorateAdvice([...rulesAdvice(facts, goalEvals, { current: analysis.is_current }), ...recSuggestAdvice(recSug)], ctx),
         ai_advice: savedOut(saved, isStale(saved, analysis, goalEvals), ctx, facts),
         ai: await aiState(req.userId),
@@ -193,6 +197,18 @@ function recSuggestAdvice(list) {
     : `พบรายจ่ายที่คุณจดเองทุกเดือน ${list.length} รายการ เช่น “${s.note}” ${amt} ตั้งเป็นรายการประจำไว้ ระบบจะบันทึกให้และกันเงินไว้ในงบให้อัตโนมัติ`;
   return [{ tag: 'tip', group: 'save', source: 'rules', text, facts_used: [{ id: 'rec_suggest', label: 'รายจ่ายประจำที่ยังไม่ได้ตั้งเป็นรายการประจำ', short: 'ยังไม่ได้ตั้ง', value: list.length, unit: 'รายการ', ai: false }] }];
 }
+
+// ซื้อถี่ผิดปกติ: กด "ปกติดี" = ไม่เตือนหมวดนั้น 30 วัน
+router.post('/freq/:id/dismiss', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'ไม่พบรายการ');
+    if (!(await dismissAlert(req.userId, req.params.id))) return fail(res, 404, 'ไม่พบรายการ');
+    res.json({ success: true });
+  } catch (e) {
+    console.error('[plan/freq-dismiss]', e.message);
+    fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');
+  }
+});
 
 // สรุปย่อสำหรับการ์ดบนแดชบอร์ด (เฉพาะเดือนปัจจุบัน ไม่เรียก AI)
 router.get('/summary', async (req, res) => {

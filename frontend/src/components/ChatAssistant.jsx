@@ -72,6 +72,8 @@ const css = `
 .ca-lv { display: inline-block; margin-bottom: 4px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
 .ca-lv.ok { background: #E6EFE2; color: #4F7A4A; } .ca-lv.near { background: #F7EDCB; color: #B08900; } .ca-lv.hit { background: #FBE3CF; color: #D0661A; } .ca-lv.over { background: #F8DDE4; color: #B8304F; }
 .ca-h { margin: 2px 0 4px; font-size: 15px; font-weight: 700; }
+.ca-freq { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #F6F2FA; font-size: 12.5px; line-height: 1.5; }
+.ca-freq b { display: block; font-size: 11px; color: #8B6FA8; }
 .ca-alt { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #FAF7F2; font-size: 12.5px; }
 .ca-tb { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12.5px; }
 .ca-tb th { padding: 4px; font-size: 11.5px; font-weight: 600; color: #9a9184; text-align: right; }
@@ -227,6 +229,7 @@ function Answer({ m, onAction }) {
           </div>
         ))}
         {a.alt && !(a.rows || []).some((r) => r.text) && <div className="ca-alt">{a.alt}</div>}
+        {Array.isArray(a.freq) && a.freq.length > 0 && <div className="ca-freq" data-chat-freq><b>ซื้อถี่ขึ้น</b>{a.freq.map((t) => <div key={t}>{t}</div>)}</div>}
         {note}{action}
       </>
     );

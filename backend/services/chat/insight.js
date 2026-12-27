@@ -4,6 +4,7 @@
 const Transaction = require('../../models/Transaction');
 const Recurring = require('../../models/Recurring');
 const { todayParts } = require('./periods');
+const { chatFrequency } = require('../frequency');
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const baht = (n) => `฿${Number(round2(n)).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -80,13 +81,18 @@ async function answerWhy(userId, categories, now = Date.now()) {
   // รายการก้อนใหญ่: รายจ่ายเดี่ยว (ไม่ใช่ค่าประจำ) ที่ ≥ 10% ของรายจ่ายเดือนนี้ และมากกว่า 1.5 เท่าของที่หมวดนั้นเคยใช้ทั้งช่วง (ผิดปกติจริง ไม่ใช่ค่าใช้จ่ายปกติก้อนใหญ่)
   const big = cur.filter((i) => !i.fixed && i.amount >= curTotal * 0.1 && i.amount > 1.5 * (((b.get(i.cat) || {}).total) || 0)).sort((a, b2) => b2.amount - a.amount)[0];
   const bigTxt = big ? `รายการก้อนใหญ่: ${big.note ? Array.from(big.note).slice(0, 30).join('') : big.name} ${baht(big.amount)} (${big.date.getUTCDate()} ${TH_M[big.date.getUTCMonth()]})` : '';
+  // ซื้อถี่ผิดปกติ (ระดับ ค) ใน 7 วันล่าสุด — พลาดได้ ไม่ให้คำตอบล้ม
+  const tp = todayParts(now);
+  const todayIso = `${tp.y}-${String(tp.m).padStart(2, '0')}-${String(tp.d).padStart(2, '0')}`;
+  const freq = await chatFrequency(userId, todayIso, categories).catch(() => []);
+  const freqTxt = freq.map((f) => `${f.name} ${f.count} ครั้งใน 7 วันล่าสุด (${f.base_text})`);
   const more = diff > 0;
   const title = Math.abs(diff) < 1 ? 'เดือนนี้ใช้ใกล้เคียงกับปกติ' : more ? `เดือนนี้ใช้มากกว่าปกติ ${baht(diff)}${pct(diff, baseTotal) !== null ? ` (+${pct(diff, baseTotal)}%)` : ''}` : `เดือนนี้ใช้น้อยกว่าปกติ ${baht(-diff)} เก่งมากค่ะ`;
   return {
-    text: `${title} · ถึงวันนี้ใช้ไป ${baht(curTotal)} · ปกติช่วงเดียวกัน ${baht(baseTotal)}`,
+    text: `${title} · ถึงวันนี้ใช้ไป ${baht(curTotal)} · ปกติช่วงเดียวกัน ${baht(baseTotal)}${freqTxt.length ? ` · ซื้อถี่ขึ้น: ${freqTxt.join(', ')}` : ''}`,
     answer: {
       kind: 'insight', title, sub: `ถึงวันนี้ใช้ไป ${baht(curTotal)} · ปกติช่วงเดียวกัน ${baht(baseTotal)}`,
-      rows_title: more ? 'หมวดที่เพิ่มขึ้นมากที่สุด' : 'หมวดที่เปลี่ยนมากที่สุด', rows, alt: bigTxt,
+      rows_title: more ? 'หมวดที่เพิ่มขึ้นมากที่สุด' : 'หมวดที่เปลี่ยนมากที่สุด', rows, alt: bigTxt, ...(freqTxt.length ? { freq: freqTxt } : {}),
       note: `"ปกติ" = ค่าเฉลี่ยวันที่ 1–${day} ของ ${base.length} เดือนก่อน`,
       actions: [...(more ? [{ ask: 'ต้องลดอะไรดี', label: 'ต้องลดอะไรดี' }] : []), { to: '/plan', label: 'ดูหน้าวางแผน' }],
     },

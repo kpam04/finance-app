@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
+import UnusualCard from '../components/UnusualCard.jsx';
 import InfoTitle from '../components/InfoTitle.jsx';
 import GoalModal from '../components/GoalModal.jsx';
 import WithdrawModal from '../components/WithdrawModal.jsx';
@@ -293,6 +294,18 @@ const css = `
 /* ===== การ์ดพฤติกรรม (ซ่อนได้) ===== */
 .pl-page > .card.pl-beh { padding-bottom: 16px; }
 .pl-page > .card.pl-beh.closed { padding-top: 12px; padding-bottom: 12px; }
+/* 2 คอลัมน์ในแท็บภาพรวม / จอแคบ: เรียงลงตามลำดับ รายการผิดปกติ → พฤติกรรม → สิ่งที่ควรทำ → เป้าหมาย */
+.pl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+.pl-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pl-col > .card { margin-bottom: 0; }
+.pl-col > .card.pl-beh { padding-bottom: 16px; }
+.pl-col > .card.pl-beh.closed { padding-top: 12px; padding-bottom: 12px; }
+.pl-cols .pl-beh-grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) {
+  .pl-cols { display: flex; flex-direction: column; }
+  .pl-col { display: contents; }
+  .pl-col > [data-unusual-card] { order: 1; } .pl-col > .pl-beh { order: 2; } .pl-col > [data-plan-advice] { order: 3; } .pl-col > .pl-side { order: 4; }
+}
 .pl-beh-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pl-collapse { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 5px 10px 5px 12px; border: 1px solid #E2DCCF; border-radius: 999px; background: #fff; font: inherit; font-size: 12.5px; color: #6b6358; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
 .pl-collapse:hover { background: #F5F2EA; border-color: #D3CCBE; }
@@ -487,10 +500,10 @@ function goalLine(g) {
   switch (g.status) {
     case 'reached': return { cls: 'ok', text: 'ออมครบตามเป้าหมายแล้ว' };
     case 'on_track': return { cls: 'ok', text: `ทันตามกำหนด: ต้องออมเดือนละ ${baht(g.required_monthly)} เงินเหลือเฉลี่ยต่อเดือน ${baht(g.capacity_monthly)} ถ้าแบ่งมาออมทั้งหมด คาดว่าจะถึงเป้าหมายราว ${thaiDate(g.eta_date)}` };
-    case 'behind': return { cls: 'warn', text: `ยังไม่ทันตามกำหนด: ต้องออมเดือนละ ${baht(g.required_monthly)} แต่เงินเหลือเฉลี่ยต่อเดือน ${baht(g.capacity_monthly)} (ขาดเดือนละ ${baht(g.shortfall_monthly)}) ถ้าแบ่งมาออมทั้งหมด คาดว่าจะถึงเป้าหมายราว ${thaiDate(g.eta_date)} ช้ากว่ากำหนดราว ${num1(g.delay_months)} เดือน` };
-    case 'no_surplus': return { cls: 'warn', text: `ยังออมไม่ได้: ช่วงที่ผ่านมารายจ่ายไม่ต่ำกว่ารายรับ (ต้องออมเดือนละ ${baht(g.required_monthly)} จึงจะทัน)` };
+    case 'behind': return { cls: 'warn', text: `ออมเพิ่มอีกเดือนละ ${baht(g.shortfall_monthly)} ถึงจะทันกำหนด: ต้องออมเดือนละ ${baht(g.required_monthly)} แต่เงินเหลือเฉลี่ยต่อเดือน ${baht(g.capacity_monthly)} (ขาดเดือนละ ${baht(g.shortfall_monthly)}) ถ้าแบ่งมาออมทั้งหมด คาดว่าจะถึงเป้าหมายราว ${thaiDate(g.eta_date)} ช้ากว่ากำหนดราว ${num1(g.delay_months)} เดือน` };
+    case 'no_surplus': return { cls: 'warn', text: `ยังไม่มีเงินเหลือออม: ช่วงที่ผ่านมาใช้จ่ายพอ ๆ กับหรือมากกว่ารายรับ ถ้าอยากถึงเป้าตามกำหนด ต้องเก็บให้ได้เดือนละ ${baht(g.required_monthly)}` };
     case 'overdue': return { cls: 'warn', text: `เลยกำหนดแล้ว ยังขาดอีก ${baht(g.remaining)}${g.eta_date ? ` ถ้าออมในอัตราปัจจุบันจะถึงราว ${thaiDate(g.eta_date)}` : ''}` };
-    default: return { cls: '', text: `ยังประเมินไม่ได้ เพราะต้องมีประวัติอย่างน้อย 1 เดือนเต็ม (ต้องออมเดือนละ ${baht(g.required_monthly)} จึงจะทัน)` };
+    default: return { cls: '', text: `รอข้อมูลอีกสักเดือน: ระบบต้องมีรายการอย่างน้อย 1 เดือนเต็มถึงจะบอกได้ว่าทันไหม (ต้องออมเดือนละ ${baht(g.required_monthly)} ถึงจะทันกำหนด)` };
   }
 }
 
@@ -507,10 +520,10 @@ function goalStatus(g) {
   switch (g.status) {
     case 'reached': return { cls: 'ok', text: 'ครบแล้ว' };
     case 'on_track': return { cls: 'ok', text: 'ทันตามกำหนด' };
-    case 'behind': return { cls: 'warn', text: `ไม่ทัน ขาดเดือนละ ${baht(g.shortfall_monthly)}` };
-    case 'no_surplus': return { cls: 'warn', text: 'ยังออมไม่ได้' };
+    case 'behind': return { cls: 'warn', text: `ออมเพิ่มอีกเดือนละ ${baht(g.shortfall_monthly)}` };
+    case 'no_surplus': return { cls: '', text: 'ยังไม่มีเงินเหลือออม' };
     case 'overdue': return { cls: 'warn', text: `เลยกำหนด ขาดอีก ${baht(g.remaining)}` };
-    default: return { cls: '', text: 'ประเมินไม่ได้' };
+    default: return { cls: '', text: 'รอข้อมูลอีกสักเดือน' };
   }
 }
 
@@ -1333,72 +1346,12 @@ export default function Plan() {
         })()}
       </div>
 
-      {/* ===== 2 พฤติกรรมการใช้จ่าย (ซ่อนได้ ระบบจำไว้) ===== */}
-      <div className={`card pl-beh${behHidden ? ' closed' : ''}`} data-plan-behavior>
-        <div className="pl-beh-head">
-          <InfoTitle title={<><span className="pl-ti"><IconChart size={18} /></span>{isCur ? 'พฤติกรรมการใช้จ่าย' : `พฤติกรรมการใช้จ่าย ${thaiMonth(data.month)}`}</>} label="คำอธิบายส่วนนี้" popId="pl-info-behavior">
-            <p>เทียบกับค่าเฉลี่ยของเดือนเต็มก่อนหน้า (สูงสุด 3 เดือน เฉพาะเดือนที่มีรายการ) เส้นตั้งในแถบรายหมวดคือ “ระดับปกติของคุณ” ณ วันนี้ หมวดที่ถือว่าสูงผิดปกติคือสูงกว่าระดับปกติตั้งแต่ 30% และเกินอย่างน้อย 200 บาท การ์ดนี้ดูเฉพาะการใช้จ่ายที่คุณเลือกเองได้ ไม่รวมค่าประจำ (รายการประจำรายเดือน งวดผ่อน ค่าสมาชิกที่ตัดเดือนละครั้ง) และรายจ่ายก้อน เช่น ค่าเช่า</p>
-          </InfoTitle>
-          <button type="button" className="pl-collapse" aria-expanded={!behHidden} aria-controls="pl-beh-body" data-beh-toggle onClick={toggleBeh}>
-            {behHidden ? 'แสดง' : 'ซ่อน'}
-            <svg className="pl-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-          </button>
-        </div>
-        <div className="pl-beh-wrap" id="pl-beh-body" aria-hidden={behHidden}>
-          <div className="pl-beh-inner">
-            {/* แถบรายหมวด (ซ้าย) + รายจ่ายพิเศษ (ขวา เฉพาะเดือนที่มี) — ไม่มีรายจ่ายพิเศษ แถบรายหมวดเต็มความกว้าง */}
-            <div className={`pl-beh-grid${hasSpecial ? '' : ' one'}`}>
-              <div className="pl-beh-col" data-beh-cats>
-                <div className="pl-beh-sub">{an.data.has_baseline ? 'รายหมวดเทียบระดับปกติ' : `ใช้จ่ายรายหมวด${isCur ? 'เดือนนี้' : 'เดือนนั้น'}`} {an.data.has_baseline && <span><i className="pl-lg-bar" />{isCur ? 'เดือนนี้' : 'เดือนนั้น'} <i className="pl-lg-mark" />ระดับปกติ</span>}</div>
-                {catRows.length === 0 ? <p className="pl-empty">ยังไม่มีรายจ่าย{isCur ? 'เดือนนี้' : 'ในเดือนนั้น'}</p> : (
-                  <div className="pl-cbars">
-                    {catRows.map((c) => (
-                      <div className={`pl-cbar${c.flagged ? ' flag' : ''}${catLevel(c) ? ` lv-${catLevel(c)}` : ''}`} key={c.category_id} data-cat-row data-level={catLevel(c) || 'none'}>
-                        <span className="nm" title={c.name}>{c.name}</span>
-                        <span className="tr" title={c.expected_to_date === null ? '' : `ระดับปกติถึงวันนี้ ${baht(c.expected_to_date)}`}>
-                          <i style={{ width: `${Math.min(100, (c.amount / catMax) * 100)}%` }} />
-                          {c.expected_to_date !== null && c.expected_to_date !== undefined && <b style={{ left: `${Math.min(100, (c.expected_to_date / catMax) * 100)}%` }} />}
-                        </span>
-                        <span className="am">{baht(c.amount)}{c.expected_to_date > 0 && <em>{ratioLabel(c.amount / c.expected_to_date)}</em>}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {showLegend && (
-                  <div className="pl-lv-legend" data-lv-legend>
-                    <span style={{ '--c': '#9DB894' }}>ปกติ</span>
-                    <span style={{ '--c': '#EBC345' }}>ใกล้ถึงยอดปกติ</span>
-                    <span style={{ '--c': '#EE8A3C' }}>เกินยอดปกติเล็กน้อย</span>
-                    <span style={{ '--c': '#D45C78' }}>เกินยอดปกติ</span>
-                    {catRows.some((c) => !(c.expected_to_date > 0)) && <span style={{ '--c': '#CFC8BB' }}>ยังไม่มียอดปกติ</span>}
-                  </div>
-                )}
-              </div>
-              {hasSpecial && (
-                <div className="pl-beh-col" data-beh-special>
-                    <div className="pl-special" data-special>
-                      <div className="pl-special-h">
-                        <span title={`รายการก้อนใหญ่ที่นาน ๆ มีครั้ง${an.special.threshold ? ` (ตั้งแต่ ${baht(an.special.threshold)} ต่อรายการ)` : ''} แยกไว้ ไม่นำไปเทียบกับการใช้จ่ายปกติ`}>รายจ่ายพิเศษ</span>
-                        {an.special.items.length > 1 && <b>{baht(an.special.total)}</b>}
-                      </div>
-                      <ul>
-                        {an.special.items.map((it, i) => (
-                          <li key={`${it.date}-${i}`} data-special-item>
-                            <span className="d">{thaiDate(it.date).replace(/ \d{4}$/, '')}</span>
-                            <span className="n" title={it.note ? `${it.note} · ${it.category_name}` : it.category_name}>{it.note || it.category_name}</span>
-                            <span className="a">{baht(it.amount)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* แบ่ง 2 คอลัมน์ (ซ้าย: รายการที่ต่างจากปกติ → สิ่งที่ควรทำ / ขวา: พฤติกรรม → เป้าหมาย + ผ่อน) แต่ละฝั่งเรียงการ์ดลงเอง ไม่มีช่องว่างกลางหน้า */}
+      <div className="pl-cols" data-plan-cols>
+      <div className="pl-col">
+      {/* ===== 1.5 รายการที่ต่างจากปกติ (แพงกว่าปกติ / ยอดหมวดสูง / ซื้อถี่) ===== */}
+      <UnusualCard unusual={data.unusual} anomalies={an.anomalies} month={data.month} isCur={isCur} compact onOpen={(url) => navigate(url)} onDismiss={(id) => api.dismissFreq(id)} />
 
-      <div className="pl-grid">
         {/* ===== 3 สิ่งที่ควรทำ (คำแนะนำของ AI และของระบบ + ปุ่มลงมือทำ + ลองปรับเอง) ===== */}
         <div className="card" data-plan-advice>
           <div className="pl-card-head">
@@ -1503,6 +1456,72 @@ export default function Plan() {
           </div>
         </div>
 
+      </div>
+      <div className="pl-col">
+      {/* ===== 2 พฤติกรรมการใช้จ่าย (ซ่อนได้ ระบบจำไว้) ===== */}
+      <div className={`card pl-beh${behHidden ? ' closed' : ''}`} data-plan-behavior>
+        <div className="pl-beh-head">
+          <InfoTitle title={<><span className="pl-ti"><IconChart size={18} /></span>{isCur ? 'พฤติกรรมการใช้จ่าย' : `พฤติกรรมการใช้จ่าย ${thaiMonth(data.month)}`}</>} label="คำอธิบายส่วนนี้" popId="pl-info-behavior">
+            <p>เทียบกับค่าเฉลี่ยของเดือนเต็มก่อนหน้า (สูงสุด 3 เดือน เฉพาะเดือนที่มีรายการ) เส้นตั้งในแถบรายหมวดคือ “ระดับปกติของคุณ” ณ วันนี้ หมวดที่ถือว่าสูงผิดปกติคือสูงกว่าระดับปกติตั้งแต่ 30% และเกินอย่างน้อย 200 บาท การ์ดนี้ดูเฉพาะการใช้จ่ายที่คุณเลือกเองได้ ไม่รวมค่าประจำ (รายการประจำรายเดือน งวดผ่อน ค่าสมาชิกที่ตัดเดือนละครั้ง) และรายจ่ายก้อน เช่น ค่าเช่า</p>
+          </InfoTitle>
+          <button type="button" className="pl-collapse" aria-expanded={!behHidden} aria-controls="pl-beh-body" data-beh-toggle onClick={toggleBeh}>
+            {behHidden ? 'แสดง' : 'ซ่อน'}
+            <svg className="pl-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+        </div>
+        <div className="pl-beh-wrap" id="pl-beh-body" aria-hidden={behHidden}>
+          <div className="pl-beh-inner">
+            {/* แถบรายหมวด (ซ้าย) + รายจ่ายพิเศษ (ขวา เฉพาะเดือนที่มี) — ไม่มีรายจ่ายพิเศษ แถบรายหมวดเต็มความกว้าง */}
+            <div className={`pl-beh-grid${hasSpecial ? '' : ' one'}`}>
+              <div className="pl-beh-col" data-beh-cats>
+                <div className="pl-beh-sub">{an.data.has_baseline ? 'รายหมวดเทียบระดับปกติ' : `ใช้จ่ายรายหมวด${isCur ? 'เดือนนี้' : 'เดือนนั้น'}`} {an.data.has_baseline && <span><i className="pl-lg-bar" />{isCur ? 'เดือนนี้' : 'เดือนนั้น'} <i className="pl-lg-mark" />ระดับปกติ</span>}</div>
+                {catRows.length === 0 ? <p className="pl-empty">ยังไม่มีรายจ่าย{isCur ? 'เดือนนี้' : 'ในเดือนนั้น'}</p> : (
+                  <div className="pl-cbars">
+                    {catRows.map((c) => (
+                      <div className={`pl-cbar${c.flagged ? ' flag' : ''}${catLevel(c) ? ` lv-${catLevel(c)}` : ''}`} key={c.category_id} data-cat-row data-level={catLevel(c) || 'none'}>
+                        <span className="nm" title={c.name}>{c.name}</span>
+                        <span className="tr" title={c.expected_to_date === null ? '' : `ระดับปกติถึงวันนี้ ${baht(c.expected_to_date)}`}>
+                          <i style={{ width: `${Math.min(100, (c.amount / catMax) * 100)}%` }} />
+                          {c.expected_to_date !== null && c.expected_to_date !== undefined && <b style={{ left: `${Math.min(100, (c.expected_to_date / catMax) * 100)}%` }} />}
+                        </span>
+                        <span className="am">{baht(c.amount)}{c.expected_to_date > 0 && <em>{ratioLabel(c.amount / c.expected_to_date)}</em>}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {showLegend && (
+                  <div className="pl-lv-legend" data-lv-legend>
+                    <span style={{ '--c': '#9DB894' }}>ปกติ</span>
+                    <span style={{ '--c': '#EBC345' }}>ใกล้ถึงยอดปกติ</span>
+                    <span style={{ '--c': '#EE8A3C' }}>เกินยอดปกติเล็กน้อย</span>
+                    <span style={{ '--c': '#D45C78' }}>เกินยอดปกติ</span>
+                    {catRows.some((c) => !(c.expected_to_date > 0)) && <span style={{ '--c': '#CFC8BB' }}>ยังไม่มียอดปกติ</span>}
+                  </div>
+                )}
+              </div>
+              {hasSpecial && (
+                <div className="pl-beh-col" data-beh-special>
+                    <div className="pl-special" data-special>
+                      <div className="pl-special-h">
+                        <span title={`รายการก้อนใหญ่ที่นาน ๆ มีครั้ง${an.special.threshold ? ` (ตั้งแต่ ${baht(an.special.threshold)} ต่อรายการ)` : ''} แยกไว้ ไม่นำไปเทียบกับการใช้จ่ายปกติ`}>รายจ่ายพิเศษ</span>
+                        {an.special.items.length > 1 && <b>{baht(an.special.total)}</b>}
+                      </div>
+                      <ul>
+                        {an.special.items.map((it, i) => (
+                          <li key={`${it.date}-${i}`} data-special-item>
+                            <span className="d">{thaiDate(it.date).replace(/ \d{4}$/, '')}</span>
+                            <span className="n" title={it.note ? `${it.note} · ${it.category_name}` : it.category_name}>{it.note || it.category_name}</span>
+                            <span className="a">{baht(it.amount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
         <div className="pl-side">
         {/* ===== 3 สรุปเป้าหมายการออม (แบบย่อ) กดเพื่อไปแท็บเป้าหมายออม ===== */}
         <div className="card" data-plan-goals-summary>
@@ -1569,6 +1588,7 @@ export default function Plan() {
           </div>
         )}
         </div>
+      </div>
       </div>
       </>
       )}

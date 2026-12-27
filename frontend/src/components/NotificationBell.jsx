@@ -110,7 +110,7 @@ export default function NotificationBell() {
     } else if (n.kind === 'recurring') {
       setOpen(false);
       navigate('/recurring');
-    } else if (n.kind === 'spike') {
+    } else if (n.kind === 'spike' || n.kind === 'freq') {
       setOpen(false);
       navigate('/plan?tab=overview');
     } else if (n.kind === 'support' && n.link) {

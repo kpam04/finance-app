@@ -9,6 +9,7 @@ const AiEvent = require('../models/AiEvent');
 const Goal = require('../models/Goal');
 const PlanAdvice = require('../models/PlanAdvice');
 const RecurringDismiss = require('../models/RecurringDismiss');
+const FreqAlert = require('../models/FreqAlert');
 const Installment = require('../models/Installment');
 const UsernameRequest = require('../models/UsernameRequest');
 const Ticket = require('../models/Ticket');
@@ -33,6 +34,7 @@ async function deleteUserData(userId) {
   await Goal.deleteMany({ user: userId });
   await PlanAdvice.deleteMany({ user: userId });
   await RecurringDismiss.deleteMany({ user: userId });
+  await FreqAlert.deleteMany({ user: userId });
   await Installment.deleteMany({ user: userId });
   await UsernameRequest.deleteMany({ user: userId });
   const tickets = await Ticket.find({ user: userId }).select('_id').lean(); // คำร้อง (ติดต่อเรา) + ข้อความและรูปที่แนบ
