@@ -61,7 +61,7 @@ const css = `
 `;
 
 const ICON = {
-  suspend: IconShield, unsuspend: IconShield, force_logout: IconLogout, delete_user: IconTrash,
+  suspend: IconShield, unsuspend: IconShield, force_logout: IconLogout, delete_user: IconTrash, temp_password: IconShield,
   promote_admin: IconShield, demote_admin: IconShield,
   username_approve: IconAt, username_reject: IconAt,
   ticket_status: IconInbox, ticket_category: IconInbox,

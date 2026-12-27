@@ -16,6 +16,7 @@ const requireRole = require('../middleware/requireRole');
 const { recordAudit, maskEmail } = require('../services/audit');
 const { deleteUserData } = require('../services/accountDeletion');
 const v = require('../utils/userValidation');
+const crypto = require('crypto');
 
 const router = express.Router();
 router.use(auth, requireRole('admin', 'owner'));
@@ -220,6 +221,36 @@ router.post('/users/:id/force-logout', wrap(async (req, res) => {
   await recordAudit({ actor: req.authUser, action: 'force_logout', target, reason: reason.value });
   await User.updateOne({ _id: target._id }, { $inc: { tokenVersion: 1 } });
   res.json({ success: true, message: 'บังคับออกจากระบบเรียบร้อยแล้ว ผู้ใช้ต้องล็อกอินใหม่' });
+}));
+
+// ---------- ตั้งรหัสผ่านชั่วคราว (ผู้ใช้ลืมรหัสผ่านแล้วติดต่อมา) ----------
+//  ต้องติ๊กยืนยันว่าตรวจอีเมลผู้ติดต่อแล้ว + เหตุผล + รหัสผ่านของผู้ดูแลเอง / ใช้กับบัญชีผู้ใช้ทั่วไปเท่านั้น
+//  รหัสเดิมใช้ไม่ได้ทันที, ออกจากระบบทุกเครื่อง, รหัสชั่วคราวใช้ได้ 24 ชั่วโมง, แสดงให้ผู้ดูแลครั้งเดียว (ไม่เก็บตัวรหัสในบันทึก)
+const TEMP_PW_HOURS = 24;
+const TEMP_PW_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; // ตัดตัวที่สับสนง่าย (0 O 1 l I)
+function makeTempPassword() {
+  const pick = (n) => Array.from({ length: n }, () => TEMP_PW_CHARS[crypto.randomInt(TEMP_PW_CHARS.length)]).join('');
+  return `${pick(3)}-${pick(4)}-${pick(3)}`;
+}
+router.post('/users/:id/temp-password', wrap(async (req, res) => {
+  const target = await loadTarget(req, res);
+  if (!target || blocked(req, res, target)) return;
+  if (req.body.email_checked !== true) return fail(res, 400, 'กรุณาตรวจว่าอีเมลที่ติดต่อมาตรงกับอีเมลที่ใช้สมัครก่อน');
+  const reason = cleanReason(req.body.reason, true);
+  if (reason.error) return fail(res, 400, reason.error);
+  const me = await User.findById(req.userId).select('passwordHash').lean();
+  const pw = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!me || !pw || !(await bcrypt.compare(pw, me.passwordHash))) return fail(res, 400, 'รหัสผ่านของคุณไม่ถูกต้อง', { field: 'password' });
+
+  const temp = makeTempPassword();
+  const expires = new Date(Date.now() + TEMP_PW_HOURS * 3600 * 1000);
+  await recordAudit({ actor: req.authUser, action: 'temp_password', target, reason: reason.value });
+  await User.updateOne(
+    { _id: target._id },
+    { $set: { passwordHash: await bcrypt.hash(temp, 10), mustChangePassword: true, tempPasswordExpiresAt: expires }, $inc: { tokenVersion: 1 } }
+  );
+  await Notification.create({ user: target._id, kind: 'account', message: 'ผู้ดูแลระบบตั้งรหัสผ่านชั่วคราวให้บัญชีของคุณตามที่มีการติดต่อมา ถ้าคุณไม่ได้ติดต่อผู้ดูแล กรุณาแจ้งผ่านหน้าติดต่อเรา' }).catch(() => {});
+  res.json({ success: true, message: 'สร้างรหัสผ่านชั่วคราวแล้ว', data: { temp_password: temp, expires_at: expires, username: target.username || null, email: target.email } });
 }));
 
 router.delete('/users/:id', wrap(async (req, res) => {

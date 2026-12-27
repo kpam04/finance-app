@@ -38,6 +38,13 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('auth:logout', onLogout);
   }, []);
 
+  // หลังบ้านตอบว่าต้องตั้งรหัสผ่านใหม่ก่อน: โหลดโปรไฟล์ใหม่ (must_change_password)
+  useEffect(() => {
+    const onRefresh = () => { if (getToken()) loadProfile(); };
+    window.addEventListener('auth:refresh', onRefresh);
+    return () => window.removeEventListener('auth:refresh', onRefresh);
+  }, [loadProfile]);
+
   // identifier = ชื่อผู้ใช้ หรืออีเมล (มี @)
   // mode = 'username' | 'email' (ไม่ส่ง = หลังบ้านดูจาก @)
   const login = async (identifier, password, mode) => {

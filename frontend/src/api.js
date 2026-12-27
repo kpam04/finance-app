@@ -52,6 +52,8 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
      if ((code === 'SESSION_INVALID' || code === 'ACCOUNT_SUSPENDED') && path !== '/auth/login') {
        try { sessionStorage.setItem('finance_notice', json.message); } catch { /* ignore */ }
      }
+     // ต้องตั้งรหัสผ่านใหม่ก่อน (รหัสชั่วคราวจากผู้ดูแล): ให้โหลดโปรไฟล์ใหม่ หน้าเว็บจะพาไปหน้าตั้งรหัสผ่าน
+     if (code === 'MUST_CHANGE_PASSWORD') window.dispatchEvent(new Event('auth:refresh'));
      if (res.status === 401 || code === 'ACCOUNT_SUSPENDED') {
        clearToken();
        window.dispatchEvent(new Event('auth:logout'));
@@ -147,6 +149,8 @@ export const api = {
   adminAdmins: () => request('/admin/admins'), // เจ้าของเท่านั้น
   adminAddAdmin: (data) => request('/admin/admins', { method: 'POST', body: data }), // { email, reason, password }
   adminRemoveAdmin: (id, data) => request(`/admin/admins/${id}`, { method: 'DELETE', body: data }), // { reason, password }
+  adminTempPassword: (id, body) => request(`/admin/users/${id}/temp-password`, { method: 'POST', body }),
+  setNewPassword: (body) => request('/auth/set-new-password', { method: 'POST', body }),
   adminSuspend: (id, reason) => request(`/admin/users/${id}/suspend`, { method: 'POST', body: { reason } }),
   adminUnsuspend: (id, reason) => request(`/admin/users/${id}/unsuspend`, { method: 'POST', body: { reason } }),
   adminUsernameRequests: (params) => request('/admin/username-requests', { params }),

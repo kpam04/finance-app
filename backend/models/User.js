@@ -37,6 +37,9 @@ const schema = new mongoose.Schema({
   suspendedReason: { type: String, default: '' },
   suspendedAt:     { type: Date, default: null },
   lastActiveAt:    { type: Date, default: null },     // อัปเดตอย่างมากชั่วโมงละครั้ง
+  // รหัสผ่านชั่วคราวจากผู้ดูแล (ผู้ใช้ลืมรหัส): passwordHash = รหัสชั่วคราว ใช้ได้ถึง tempPasswordExpiresAt แล้วต้องตั้งรหัสใหม่ทันทีหลังเข้าสู่ระบบ
+  mustChangePassword:    { type: Boolean, default: false },
+  tempPasswordExpiresAt: { type: Date, default: null },
   tokenVersion:    { type: Number, default: 0 },      // เพิ่มค่าเมื่อต้องการให้ token เดิมใช้ไม่ได้ (เปลี่ยนรหัสผ่าน/ระงับ/บังคับออก)
 }, { timestamps: true });
 

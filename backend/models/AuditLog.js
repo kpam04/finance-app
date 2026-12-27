@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 // บันทึกการกระทำของผู้ดูแลระบบ (ไม่เก็บข้อมูลการเงิน เก็บอีเมลแบบปิดบางส่วนเท่านั้น) ลบอัตโนมัติเมื่อครบ 1 ปี
 const ACTIONS = [
-  'suspend', 'unsuspend', 'force_logout', 'delete_user',
+  'suspend', 'unsuspend', 'force_logout', 'delete_user', 'temp_password',
   'promote_admin', 'demote_admin', 'owner_created',
   'username_approve', 'username_reject',
   'owner_password_reset', 'owner_email_change',

@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 // หน้าบันทึกกิจกรรม: หมวด ชื่อการกระทำ (ไทย) และตัวกรองที่ใช้ร่วมกันระหว่างหน้ารายการกับไฟล์ CSV
 const GROUPS = {
-  users: ['suspend', 'unsuspend', 'force_logout', 'delete_user'],
+  users: ['suspend', 'unsuspend', 'force_logout', 'delete_user', 'temp_password'],
   staff: ['promote_admin', 'demote_admin'],
   username: ['username_approve', 'username_reject'],
   ticket: ['ticket_status', 'ticket_category'],
@@ -18,6 +18,7 @@ const LABEL_TH = {
   suspend: 'ระงับบัญชี',
   unsuspend: 'เปิดใช้งานบัญชี',
   force_logout: 'บังคับออกจากระบบ',
+  temp_password: 'ตั้งรหัสผ่านชั่วคราว',
   delete_user: 'ลบบัญชีผู้ใช้',
   promote_admin: 'เพิ่มผู้ดูแลระบบ',
   demote_admin: 'ยกเลิกสิทธิ์ผู้ดูแลระบบ',

@@ -61,6 +61,7 @@ function publicUser(u) {
     policy_version: u.policyVersion || '',
     policy_current: POLICY_VERSION,
     policy_ok: policyAccepted(u), // false = ต้องกดยอมรับนโยบายเวอร์ชันใหม่ก่อนใช้งานต่อ
+    must_change_password: !!u.mustChangePassword, // true = เข้าด้วยรหัสชั่วคราวจากผู้ดูแล ต้องตั้งรหัสใหม่ก่อน
     role: u.role || 'user',
     status: u.status || 'active',
     created_at: u.createdAt,
@@ -208,6 +209,11 @@ router.post('/login', async (req, res) => {
     }
     loginLimiter.reset(key);
 
+    // รหัสชั่วคราวจากผู้ดูแลหมดอายุ (24 ชั่วโมง)
+    if (user.mustChangePassword && user.tempPasswordExpiresAt && user.tempPasswordExpiresAt.getTime() < Date.now()) {
+      return fieldErr(401, 'TEMP_PASSWORD_EXPIRED', 'password', 'รหัสผ่านชั่วคราวหมดอายุแล้ว กรุณาติดต่อผู้ดูแลเพื่อขอรหัสใหม่');
+    }
+
     // บัญชีถูกระงับ: บอกเหตุผลเฉพาะเมื่อรหัสผ่านถูกต้อง
     if (user.status === 'suspended') return res.status(403).json(suspendedPayload(user));
 
@@ -221,6 +227,32 @@ router.post('/login', async (req, res) => {
     });
   } catch (e) {
     fail(res, 500, 'เกิดข้อผิดพลาดของระบบ: ' + e.message);
+  }
+});
+
+// ---------- ตั้งรหัสผ่านใหม่หลังเข้าด้วยรหัสชั่วคราวจากผู้ดูแล ----------
+// ต้องไม่ซ้ำกับรหัสชั่วคราว / สำเร็จแล้ว token เดิมใช้ไม่ได้ และตอบ token ใหม่ให้เครื่องนี้
+router.post('/set-new-password', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) return fail(res, 404, 'ไม่พบข้อมูลผู้ใช้');
+    if (!user.mustChangePassword) return fail(res, 400, 'บัญชีนี้ไม่ได้ใช้รหัสผ่านชั่วคราว');
+    const pw = v.checkPassword(req.body.new_password, 'รหัสผ่านใหม่');
+    if (pw.error) return res.status(400).json({ success: false, field: 'new_password', message: pw.error });
+    if (req.body.confirm_new_password !== req.body.new_password) {
+      return res.status(400).json({ success: false, field: 'confirm_new_password', message: 'รหัสผ่านยืนยันไม่ตรงกัน' });
+    }
+    if (await bcrypt.compare(pw.value, user.passwordHash)) {
+      return res.status(400).json({ success: false, field: 'new_password', message: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านชั่วคราว' });
+    }
+    user.passwordHash = await bcrypt.hash(pw.value, 10);
+    user.mustChangePassword = false;
+    user.tempPasswordExpiresAt = null;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+    res.json({ success: true, message: 'ตั้งรหัสผ่านใหม่เรียบร้อยแล้ว', data: { token: makeToken(user), user: publicUser(user) } });
+  } catch (e) {
+    fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');
   }
 });
 

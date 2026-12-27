@@ -38,6 +38,7 @@ export const ACTIVITY = {
   suspend: { label: 'ระงับบัญชี', tone: 'red' },
   unsuspend: { label: 'เปิดใช้งานบัญชี', tone: 'green' },
   force_logout: { label: 'บังคับออกจากระบบ', tone: 'gray' },
+  temp_password: { label: 'ตั้งรหัสผ่านชั่วคราว', tone: 'gold' },
   delete_user: { label: 'ลบบัญชีผู้ใช้', tone: 'red' },
   username_approve: { label: 'อนุมัติเปลี่ยนชื่อผู้ใช้', tone: 'gold' },
   username_reject: { label: 'ปฏิเสธคำขอเปลี่ยนชื่อผู้ใช้', tone: 'gold' },

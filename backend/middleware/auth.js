@@ -25,13 +25,20 @@ module.exports = async function auth(req, res, next) {
 
   try {
     const user = await User.findById(payload.userId)
-      .select('email firstName lastName fullName role status tokenVersion suspendedReason lastActiveAt')
+      .select('email firstName lastName fullName role status tokenVersion suspendedReason lastActiveAt mustChangePassword')
       .lean();
     if (!user) return sessionInvalid(res, 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่');
 
     if (user.status === 'suspended') return res.status(403).json(suspendedPayload(user));
     if ((payload.tv || 0) !== (user.tokenVersion || 0)) {
       return sessionInvalid(res, 'เซสชันนี้ถูกยกเลิก กรุณาเข้าสู่ระบบใหม่');
+    }
+
+    // ได้รหัสชั่วคราวจากผู้ดูแล: ใช้ได้แค่ดูโปรไฟล์และตั้งรหัสผ่านใหม่ จนกว่าจะตั้งรหัสใหม่เสร็จ
+    if (user.mustChangePassword) {
+      const url = (req.originalUrl || '').split('?')[0];
+      const allowed = (req.method === 'GET' && url === '/api/auth/profile') || (req.method === 'POST' && url === '/api/auth/set-new-password');
+      if (!allowed) return res.status(403).json({ success: false, code: 'MUST_CHANGE_PASSWORD', message: 'กรุณาตั้งรหัสผ่านใหม่ก่อนใช้งานต่อ' });
     }
 
     const now = Date.now();

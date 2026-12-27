@@ -72,6 +72,18 @@ const css = `
 .au-btn.ok { background: #74896F; color: #fff; }
 .au-btn.light { background: #fff; border-color: var(--border); color: var(--text); }
 .au-err { margin-top: 8px; color: #B8304F; font-size: 13px; }
+.au-tp { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.au-tp h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 14px; }
+.au-tp-open { margin-top: 8px; }
+.au-tp-chk { display: flex !important; flex-direction: row !important; gap: 8px; align-items: flex-start; margin: 10px 0 10px !important; padding: 9px 10px; border: 1px solid #F0E4CC; border-radius: 10px; background: #FBF6EC; font-weight: 400 !important; line-height: 1.45; cursor: pointer; }
+.au-tp-chk input { flex: none; width: auto; margin: 3px 0 0; padding: 0; accent-color: #74896F; }
+.au-tp input[type="password"] { width: 100%; box-sizing: border-box; }
+.au-tp-pw { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; padding: 12px 14px; border: 1px dashed #B9C9B1; border-radius: 12px; background: #F3F6EF; font-family: ui-monospace, Consolas, monospace; font-size: 19px; font-weight: 700; letter-spacing: 1px; color: #2F4A2C; }
+.au-sel { user-select: all; -webkit-user-select: all; cursor: text; }
+.au-tp-copy { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid #C9D5C2; border-radius: 8px; background: #fff; font: inherit; font-family: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: #40563C; cursor: pointer; }
+.au-tp-warn { display: flex; gap: 8px; margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: #FDF3E7; color: #8A4B1F; font-size: 12.5px; line-height: 1.5; }
+.au-tp-mail { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font-size: 12.5px; line-height: 1.6; color: #5B544B; }
+.au-tp-mail b { display: block; margin-bottom: 2px; font-size: 12px; color: #8A8177; }
 .au-msg { margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; background: #EEF4EA; color: #40563C; font-size: 13px; }
 .au-rq { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
 .au-dh .au-u { align-items: center; }
@@ -111,6 +123,91 @@ const initial = (u) => Array.from(String(u.full_name || u.username || '?').trim(
 const avBg = (u) => AV_BG[String(u.user_id || '').split('').reduce((s, c) => s + c.charCodeAt(0), 0) % AV_BG.length];
 function UserAvatar({ u, size = 36 }) {
   return <span className="au-av" style={{ background: avBg(u), width: size, height: size }}>{initial(u)}</span>;
+}
+
+const IconLock = () => (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E7558" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>);
+const IconCopy = () => (<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5h10" /></svg>);
+const thDateTime = (d) => new Date(d).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+// คัดลอก: ใช้ clipboard API ก่อน ถ้าเบราว์เซอร์ไม่ให้ (ไม่ใช่ https / ไม่อนุญาต) ใช้วิธีเลือกข้อความแล้วสั่งคัดลอกแทน
+async function copyText(t) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); return true; }
+  } catch { /* ลองวิธีสำรอง */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch { return false; }
+}
+
+// ตั้งรหัสผ่านชั่วคราว (ผู้ใช้ลืมรหัสผ่านแล้วติดต่อมา) — รหัสแสดงครั้งเดียว ผู้ใช้ต้องตั้งรหัสใหม่ทันทีหลังเข้าสู่ระบบ
+function TempPassword({ u, onIssued }) {
+  const [open, setOpen] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [reason, setReason] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [res, setRes] = useState(null);
+  const [copied, setCopied] = useState('');
+  const who = u.username ? `@${u.username}` : u.email;
+  const mail = res ? `สวัสดีค่ะ รหัสผ่านชั่วคราวของบัญชี ${who} คือ ${res.temp_password} ใช้ได้ภายใน 24 ชั่วโมง (ถึง ${thDateTime(res.expires_at)} น.) เข้าสู่ระบบแล้วระบบจะให้ตั้งรหัสผ่านใหม่ทันทีค่ะ` : '';
+  const submit = async () => {
+    if (!checked) { setErr('กรุณาติ๊กยืนยันว่าตรวจอีเมลผู้ติดต่อแล้ว'); return; }
+    if (!reason.trim()) { setErr('กรุณาระบุเหตุผล'); return; }
+    if (Array.from(reason).length > 100) { setErr('เหตุผลต้องไม่เกิน 100 ตัวอักษร'); return; }
+    if (!pw) { setErr('กรุณากรอกรหัสผ่านของคุณ'); return; }
+    setBusy(true); setErr('');
+    try {
+      const r = await api.adminTempPassword(u.user_id, { email_checked: true, reason: reason.trim(), password: pw });
+      setRes(r.data); setPw('');
+      if (onIssued) onIssued();
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  // คัดลอกไม่ได้ (เช่น เบราว์เซอร์บล็อก) บอกให้เลือกข้อความเอง — รหัสและข้อความเลือกได้ทั้งก้อนด้วยการคลิก
+  const copy = async (what, t) => { const ok = await copyText(t); setCopied(ok ? what : `fail-${what}`); setTimeout(() => setCopied(''), ok ? 1600 : 4000); };
+
+  if (res) {
+    return (
+      <div className="au-tp" data-temp-result>
+        <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4F7A4A" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></svg>สร้างรหัสชั่วคราวแล้ว</h3>
+        <div className="au-tp-pw"><span data-temp-pw className="au-sel">{res.temp_password}</span><button type="button" className="au-tp-copy" onClick={() => copy('pw', res.temp_password)}><IconCopy />{copied === 'pw' ? 'คัดลอกแล้ว' : copied === 'fail-pw' ? 'คัดลอกไม่ได้' : 'คัดลอก'}</button></div>
+        <div className="au-hint">ใช้ได้ถึง {thDateTime(res.expires_at)} น. (24 ชั่วโมง) · รหัสเดิมใช้ไม่ได้แล้ว และอุปกรณ์ที่ล็อกอินค้างไว้ถูกออกจากระบบแล้ว</div>
+        <div className="au-tp-warn">รหัสนี้แสดงครั้งเดียว ปิดหน้าต่างแล้วจะดูอีกไม่ได้ ถ้าหายให้สร้างใหม่</div>
+        <div className="au-tp-mail"><b>ข้อความตัวอย่างสำหรับตอบอีเมล ({u.email})</b><span className="au-sel">{mail}</span></div>
+        {copied.startsWith('fail') && <div className="au-err" role="alert">เบราว์เซอร์ไม่อนุญาตให้คัดลอก คลิกที่รหัสหรือข้อความเพื่อเลือกทั้งหมด แล้วกด Ctrl+C</div>}
+        <div className="au-btns"><button type="button" className="au-btn light" onClick={() => copy('mail', mail)}>{copied === 'mail' ? 'คัดลอกแล้ว' : copied === 'fail-mail' ? 'คัดลอกไม่ได้' : 'คัดลอกข้อความ'}</button></div>
+      </div>
+    );
+  }
+  return (
+    <div className="au-tp" data-temp-password>
+      <h3><IconLock />ตั้งรหัสผ่านชั่วคราว</h3>
+      <div className="au-hint">ใช้เมื่อผู้ใช้ลืมรหัสผ่านและติดต่อมา ระบบจะสุ่มรหัสให้ ผู้ใช้ต้องตั้งรหัสใหม่ทันทีหลังเข้าสู่ระบบ</div>
+      {!open ? (
+        <div className="au-tp-open"><button type="button" className="au-btn light" onClick={() => setOpen(true)} data-temp-open>ตั้งรหัสผ่านชั่วคราว</button></div>
+      ) : (
+        <>
+          <label className="au-tp-chk"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} data-temp-check /><span>ตรวจแล้วว่าอีเมลที่ติดต่อมาคือ <b>{u.email}</b> (อีเมลที่ใช้สมัคร)</span></label>
+          <label htmlFor="au-tp-reason">เหตุผล</label>
+          <textarea id="au-tp-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เช่น ผู้ใช้ลืมรหัสผ่าน ติดต่อทางอีเมล" data-temp-reason />
+          <label htmlFor="au-tp-pw" style={{ marginTop: 10 }}>รหัสผ่านของคุณ (ยืนยันตัวตนผู้ดูแล)</label>
+          <input id="au-tp-pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" data-temp-admin-pw />
+          {err && <div className="au-err" role="alert">{err}</div>}
+          <div className="au-btns">
+            <button type="button" className="au-btn ok" disabled={busy} onClick={submit} data-temp-submit>{busy ? 'กำลังสร้าง…' : 'สร้างรหัสชั่วคราว'}</button>
+            <button type="button" className="au-btn light" onClick={() => { setOpen(false); setErr(''); }}>ยกเลิก</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 function UserDrawer({ u, me, onClose, onDone }) {
@@ -165,6 +262,7 @@ function UserDrawer({ u, me, onClose, onDone }) {
             </>
           )}
         </div>
+        {!locked && !suspended && <TempPassword u={u} />}
       </div>
     </div>
   );
