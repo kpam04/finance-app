@@ -38,6 +38,7 @@ const schema = new mongoose.Schema({
   suspendedAt:     { type: Date, default: null },
   lastActiveAt:    { type: Date, default: null },     // อัปเดตอย่างมากชั่วโมงละครั้ง
   // รหัสผ่านชั่วคราวจากผู้ดูแล (ผู้ใช้ลืมรหัส): passwordHash = รหัสชั่วคราว ใช้ได้ถึง tempPasswordExpiresAt แล้วต้องตั้งรหัสใหม่ทันทีหลังเข้าสู่ระบบ
+  guideSeenAt:           { type: Date, default: null }, // ดูหน้าต่างแนะนำการใช้งานแล้ว (กดข้าม/จบ) — บัญชีที่สมัครก่อนมีฟีเจอร์นี้ถือว่าดูแล้ว
   mustChangePassword:    { type: Boolean, default: false },
   tempPasswordExpiresAt: { type: Date, default: null },
   tokenVersion:    { type: Number, default: 0 },      // เพิ่มค่าเมื่อต้องการให้ token เดิมใช้ไม่ได้ (เปลี่ยนรหัสผ่าน/ระงับ/บังคับออก)

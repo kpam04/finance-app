@@ -150,6 +150,7 @@ export const api = {
   adminAddAdmin: (data) => request('/admin/admins', { method: 'POST', body: data }), // { email, reason, password }
   adminRemoveAdmin: (id, data) => request(`/admin/admins/${id}`, { method: 'DELETE', body: data }), // { reason, password }
   adminTempPassword: (id, body) => request(`/admin/users/${id}/temp-password`, { method: 'POST', body }),
+  guideSeen: () => request('/auth/guide-seen', { method: 'POST' }),
   setNewPassword: (body) => request('/auth/set-new-password', { method: 'POST', body }),
   adminSuspend: (id, reason) => request(`/admin/users/${id}/suspend`, { method: 'POST', body: { reason } }),
   adminUnsuspend: (id, reason) => request(`/admin/users/${id}/unsuspend`, { method: 'POST', body: { reason } }),

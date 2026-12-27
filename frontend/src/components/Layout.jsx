@@ -1,5 +1,5 @@
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import NotificationBell from './NotificationBell.jsx';
@@ -10,6 +10,8 @@ import ModeSwitch, { ModeMenuItem } from './ModeSwitch.jsx';
 import PolicyGate from './PolicyGate.jsx';
 import { AnnouncementCenter } from './Announcements.jsx';
 import ChatAssistant from './ChatAssistant.jsx';
+import WelcomeGuide from './WelcomeGuide.jsx';
+import { api } from '../api.js';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -17,6 +19,16 @@ export default function Layout() {
   const location = useLocation();
   // จำหน้าล่าสุดไว้แนบเป็นข้อมูลประกอบเมื่อผู้ใช้แจ้งปัญหาในหน้าติดต่อเรา
   useEffect(() => { rememberPage(location.pathname); }, [location.pathname]);
+
+  // แนะนำการใช้งาน: ขึ้นเองครั้งแรก (ผู้ใช้ทั่วไปที่ยังไม่เคยดู หลังยอมรับนโยบาย) / เปิดใหม่จากเมนู › วิธีใช้งาน
+  const [guide, setGuide] = useState(false);
+  const [guideDone, setGuideDone] = useState(false);
+  const needGuide = !!user && user.policy_ok !== false && !user.guide_seen && !guideDone && (user.role || 'user') === 'user';
+  useEffect(() => { if (needGuide) setGuide(true); }, [needGuide]);
+  const closeGuide = () => {
+    setGuide(false);
+    if (!guideDone && user && !user.guide_seen) { setGuideDone(true); api.guideSeen().catch(() => {}); }
+  };
 
   // ออกจากระบบและกลับไปหน้า Login
   const handleLogout = () => {
@@ -34,7 +46,8 @@ export default function Layout() {
       {/* นโยบายเปลี่ยนเวอร์ชัน: ต้องกดยอมรับก่อนใช้งานต่อ (ผู้ใช้เดิม) */}
       {user && user.policy_ok === false && <PolicyGate onLogout={handleLogout} />}
       {/* ประกาศจากผู้ดูแล: ป๊อปอัพตอนเปิดแอป (ประกาศที่ยังไม่เห็น) + เปิดจากกระดิ่ง */}
-      <AnnouncementCenter ready={!!user && user.policy_ok !== false} />
+      {guide && <WelcomeGuide name={user && (user.nickname || user.first_name)} onClose={closeGuide} />}
+      <AnnouncementCenter ready={!!user && user.policy_ok !== false && !needGuide && !guide} />
       <ChatAssistant user={user} />
 
       {/* ================= HEADER ================= */}
@@ -108,6 +121,16 @@ export default function Layout() {
                 <span><IconUser size={16} /></span>
                 โปรไฟล์ของฉัน
               </NavLink>
+
+              <button
+                type="button"
+                className="profile-dropdown-item"
+                data-nav-guide
+                onClick={(e) => { e.currentTarget.closest('details').open = false; setGuide(true); }}
+              >
+                <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7" /><path d="M12 17.2h.01" /></svg></span>
+                วิธีใช้งาน
+              </button>
 
               {/* ติดต่อเรา: เฉพาะผู้ใช้ทั่วไป (เจ้าของ/แอดมินเป็นผู้รับคำร้อง) */}
               {!(user && (user.role === 'admin' || user.role === 'owner')) && (

@@ -38,6 +38,9 @@ const makeToken = (user) =>
 
 // รูปแบบ user ที่ส่งกลับ (ใช้ชื่อ field แบบ snake_case เหมือนเดิม + ฟิลด์โปรไฟล์ + บทบาท)
 // ถ้าเป็นผู้ใช้เก่าที่ยังไม่ได้ย้ายข้อมูล จะแยกชื่อจาก fullName ให้อัตโนมัติ
+// หน้าต่างแนะนำการใช้งานเริ่มใช้วันนี้: บัญชีที่สมัครก่อนหน้าไม่ขึ้นเอง (เปิดดูได้จากเมนู › วิธีใช้งาน)
+const GUIDE_SINCE = new Date('2026-12-27T00:00:00+07:00');
+
 function publicUser(u) {
   const legacy = v.splitFullName(u.fullName);
   const firstName = u.firstName || legacy.firstName;
@@ -61,6 +64,7 @@ function publicUser(u) {
     policy_version: u.policyVersion || '',
     policy_current: POLICY_VERSION,
     policy_ok: policyAccepted(u), // false = ต้องกดยอมรับนโยบายเวอร์ชันใหม่ก่อนใช้งานต่อ
+    guide_seen: !!u.guideSeenAt || !!(u.createdAt && u.createdAt < GUIDE_SINCE), // false = เปิดหน้าต่างแนะนำการใช้งานให้เองครั้งแรก
     must_change_password: !!u.mustChangePassword, // true = เข้าด้วยรหัสชั่วคราวจากผู้ดูแล ต้องตั้งรหัสใหม่ก่อน
     role: u.role || 'user',
     status: u.status || 'active',
@@ -227,6 +231,16 @@ router.post('/login', async (req, res) => {
     });
   } catch (e) {
     fail(res, 500, 'เกิดข้อผิดพลาดของระบบ: ' + e.message);
+  }
+});
+
+// ---------- ดูหน้าต่างแนะนำการใช้งานแล้ว (ไม่ขึ้นเองอีก) ----------
+router.post('/guide-seen', auth, async (req, res) => {
+  try {
+    await User.updateOne({ _id: req.userId, guideSeenAt: null }, { $set: { guideSeenAt: new Date() } });
+    res.json({ success: true });
+  } catch (e) {
+    fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');
   }
 });
 
