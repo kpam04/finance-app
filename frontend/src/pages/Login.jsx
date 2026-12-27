@@ -16,6 +16,15 @@ const readMode = () => {
 };
 
 const css = `
+.lg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.lg-head h1 { margin: 0; }
+.lg-help { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #E2DACB; border-radius: 999px; background: #fff; font: inherit; font-size: 13px; color: #5E7558; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.lg-help:hover, .lg-help[aria-expanded="true"] { background: #F3F6EF; border-color: #C9D5C2; }
+.lg-help svg { flex-shrink: 0; }
+.lg-helpbox { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; padding: 10px 12px; border-radius: 12px; background: #F6F8F3; border: 1px solid #E1E8DB; font-size: 13px; line-height: 1.55; color: #4B4740; }
+.lg-helpbox a { display: inline-block; color: #40563C; font-weight: 600; overflow-wrap: anywhere; }
+.lg-helpbox small { display: block; color: #8A8177; font-size: 12px; }
+.auth-card .lg-signup a { color: #40563C; font-weight: 600; }
 .lg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 4px 0 16px; padding: 4px; border-radius: 12px; background: #F1EDE4; }
 .lg-tab { padding: 8px 0; border: none; border-radius: 9px; background: transparent; font: inherit; font-size: 14px; color: #6b6358; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
 .lg-tab:hover { color: #3F3A34; }
@@ -37,6 +46,7 @@ export default function Login() {
   const [mode, setMode] = useState(readMode); // 'username' | 'email'
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false); // กล่อง "ติดต่อผู้ดูแล" (ลืมรหัสผ่าน / เข้าบัญชีไม่ได้)
   const [error, setError] = useState(''); // ข้อผิดพลาดรวม (เช่น ล็อกอินผิดหลายครั้ง, เชื่อมต่อไม่ได้)
   const [fieldErr, setFieldErr] = useState({}); // { identifier?: { msg, code }, password?: { msg } }
   const [busy, setBusy] = useState(false);
@@ -85,7 +95,19 @@ export default function Login() {
     <div className="auth-page">
       <style>{css}</style>
       <form className="card auth-card" onSubmit={submit} noValidate>
-        <h1>เข้าสู่ระบบ</h1>
+        <div className="lg-head">
+          <h1>เข้าสู่ระบบ</h1>
+          <button type="button" className="lg-help" aria-expanded={helpOpen} aria-controls="lg-helpbox" onClick={() => setHelpOpen((v) => !v)} data-contact-admin-btn>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7" /><path d="M12 17.2h.01" /></svg>
+            ติดต่อผู้ดูแล
+          </button>
+        </div>
+        {helpOpen && (
+          <div className="lg-helpbox" id="lg-helpbox" data-contact-admin>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E7558" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginTop: 2, flexShrink: 0 }}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>
+            <div>ลืมรหัสผ่านหรือเข้าบัญชีไม่ได้ ส่งอีเมลถึงผู้ดูแลระบบที่<br /><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a><small>แจ้งชื่อผู้ใช้หรืออีเมลที่ใช้สมัครมาด้วย</small></div>
+          </div>
+        )}
         <LoginAnnouncements />
         <SessionNotice />
         {error && <div className="alert" data-login-error>{error}</div>}
@@ -141,24 +163,10 @@ export default function Login() {
         <button className="btn" disabled={busy}>
           {busy ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ'}
         </button>
-        <p className="muted">
+        <p className="muted lg-signup">
           ยังไม่มีบัญชี? <Link to="/register">สมัครสมาชิก</Link>
         </p>
-        <ContactAdmin />
       </form>
     </div>
-  );
-}
-
-// เข้าสู่ระบบไม่ได้ (ลืมรหัสผ่าน / บัญชีถูกระงับ): แสดงอีเมลติดต่อผู้ดูแลระบบ (ยังไม่มีระบบลืมรหัสผ่านทางอีเมล)
-function ContactAdmin() {
-  const [open, setOpen] = useState(false);
-  return (
-    <p className="muted" style={{ marginTop: 4, fontSize: 13 }} data-contact-admin>
-      เข้าสู่ระบบไม่ได้?{' '}
-      {open ? <>ติดต่อผู้ดูแลระบบที่ <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></> : (
-        <button type="button" onClick={() => setOpen(true)} style={{ padding: 0, border: 0, background: 'none', color: 'var(--primary-dark, #74896F)', font: 'inherit', textDecoration: 'underline', cursor: 'pointer' }} data-contact-admin-btn>ติดต่อผู้ดูแล</button>
-      )}
-    </p>
   );
 }

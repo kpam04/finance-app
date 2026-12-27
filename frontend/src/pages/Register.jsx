@@ -11,7 +11,6 @@ import {
   checkUsername,
   suggestEmailFix,
   passwordLength,
-  ALLOWED_EMAIL_DOMAINS,
 } from '../utils/validators.js';
 
 const linkBtn = {
@@ -162,13 +161,7 @@ export default function Register() {
             placeholder="name@example.com"
             autoComplete="email"
           />
-          {shown('email') ? (
-            <small style={errStyle} data-error="email">{errors.email}</small>
-          ) : (
-            <small style={hintStyle} data-hint="email-domains">
-              รองรับเฉพาะอีเมลจาก {ALLOWED_EMAIL_DOMAINS.join(', ')}
-            </small>
-          )}
+          {shown('email') && <small style={errStyle} data-error="email">{errors.email}</small>}
           {suggestion && (
             <small style={hintStyle} data-hint="email-suggestion">
               คุณหมายถึง{' '}

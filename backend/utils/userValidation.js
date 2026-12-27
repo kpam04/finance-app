@@ -67,18 +67,14 @@ function checkEmail(value) {
   return { value: v };
 }
 
-// โดเมนอีเมลที่อนุญาตให้สมัครสมาชิก (ตรวจเฉพาะตอนสมัคร ผู้ใช้เดิมที่ใช้โดเมนอื่นยังล็อกอินได้)
+// โดเมนอีเมลยอดนิยม ใช้แนะนำเมื่อพิมพ์โดเมนผิด (เช่น gmial.com → gmail.com) ไม่ได้ใช้จำกัดการสมัคร
 const ALLOWED_EMAIL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'live.com', 'msn.com', 'yahoo.co.th', 'hotmail.co.th', 'proton.me'];
 
-// ตรวจรูปแบบอีเมลก่อน แล้วจึงตรวจว่าโดเมนอยู่ในรายชื่อ (ตรงทุกตัวอักษร ไม่รับโดเมนย่อย)
+// อีเมลตอนสมัคร: ตรวจรูปแบบอย่างเดียว สมัครได้ทุกโดเมน
 function checkSignupEmail(value) {
   const r = checkEmail(value);
   if (r.error) return r;
-  const domain = r.value.slice(r.value.lastIndexOf('@') + 1);
-  if (!ALLOWED_EMAIL_DOMAINS.includes(domain)) {
-    return { error: `สมัครได้เฉพาะอีเมลจาก ${ALLOWED_EMAIL_DOMAINS.join(', ')} เท่านั้น` };
-  }
-  return r;
+  return r; // ไม่จำกัดโดเมนแล้ว (27 ธ.ค. 2569) รายชื่อด้านบนใช้แนะนำเมื่อพิมพ์โดเมนผิดเท่านั้น
 }
 
 // ชื่อผู้ใช้: a-z 0-9 . _ ยาว 3-20 ตัว ขึ้นต้นด้วยตัวอักษร ไม่สนตัวพิมพ์ใหญ่/เล็ก (เก็บเป็นตัวเล็ก)
