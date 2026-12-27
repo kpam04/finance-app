@@ -256,10 +256,15 @@ const css = `
 .pl-hero-c .v { margin: 2px 0; font-size: 21px; font-weight: 700; color: #3F3A34; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-hero-c.warn .v { color: #B45A2A; }
 .pl-hero-c .s { font-size: 12px; line-height: 1.5; color: #6b7280; }
+.pl-hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+.pl-hero-top .pl-trend { margin-top: 0; }
+.pl-trend svg { margin-right: 3px; vertical-align: -0.12em; }
 .pl-trend { display: inline-block; max-width: 100%; margin-top: 3px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-trend.g { background: #E4F2E6; color: #166534; }
 .pl-trend.o { background: #FBEBDD; color: #A2522A; }
 .pl-hero-c .x.warn { color: #B45A2A; }
+.pl-hero-c .pl-hero-inst { color: #A39A8C; white-space: nowrap; }
+.pl-hero-c .pl-hero-inst.warn { color: #B45A2A; }
 .pl-hero-c .x { margin-top: 1px; font-size: 11px; line-height: 1.4; color: #A39A8C; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-hero-tip { position: relative; cursor: pointer; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
 .pl-hero-tip:hover, .pl-hero-tip.open { box-shadow: 0 2px 10px rgba(60,50,30,0.08); }
@@ -494,6 +499,11 @@ label.pl-sim-row { display: grid; grid-template-columns: minmax(80px, 130px) min
 `;
 
 const DAY_SHORT = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+
+// ลูกศรในป้าย "ช่วงนี้ใช้เร็วขึ้น / ใช้น้อยลง" (SVG แทนตัวอักษร ↑ ↓)
+const TrendArrow = ({ down = false }) => (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={down ? { transform: 'rotate(180deg)' } : undefined}><path d="M12 19V5" /><path d="M6 11l6-6 6 6" /></svg>
+);
 
 // สถานะของเป้าหมายเป็นข้อความอ่านง่าย
 function goalLine(g) {
@@ -1284,11 +1294,13 @@ export default function Plan() {
         </div>
         {wk && wk.last7 !== null && wk.last7 !== undefined && (
           <div className={`pl-hero-c${wk.pct_vs_base !== null && wk.pct_vs_base >= 10 ? ' warn' : ''}`} data-hero="weekly" title={`${thaiDate(wk.from)} – ${thaiDate(wk.to)}`}>
-            <div className="l">{isCur ? 'ใช้จ่าย 7 วันล่าสุด' : 'ใช้จ่าย 7 วันสุดท้ายของเดือน'}</div>
+            <div className="pl-hero-top">
+              <div className="l">{isCur ? 'ใช้จ่าย 7 วันล่าสุด' : 'ใช้จ่าย 7 วันสุดท้ายของเดือน'}</div>
+              {isCur && wk.trend === 'down' && <span className="pl-trend g" data-week-trend="down"><TrendArrow down />ช่วงนี้ใช้น้อยลง</span>}
+              {isCur && wk.trend === 'up' && <span className="pl-trend o" data-week-trend="up"><TrendArrow />ช่วงนี้ใช้เร็วขึ้น</span>}
+            </div>
             <div className="v">{baht(wk.last7)}</div>
             <div className="s">{wk.base ? `สัปดาห์ปกติ ${baht(wk.base)}${wk.pct_vs_base !== null ? ` (${pctOrTimes(wk.pct_vs_base)})` : ''}` : 'ยังไม่มีค่าเฉลี่ยให้เทียบ'}</div>
-            {isCur && wk.trend === 'down' && <span className="pl-trend g" data-week-trend="down">↓ ช่วงนี้ใช้น้อยลง</span>}
-            {isCur && wk.trend === 'up' && <span className="pl-trend o" data-week-trend="up">↑ ช่วงนี้ใช้เร็วขึ้น</span>}
           </div>
         )}
         <HeroCard id="anomaly" open={heroTip} setOpen={setHeroTip} warn={!!top} tip={(
@@ -1316,8 +1328,7 @@ export default function Plan() {
             <>
               <div className="l">ค่าใช้จ่ายประจำ{isCur ? '' : 'เดือนนั้น'}</div>
               <div className="v">{baht(fm.total)}</div>
-              <div className="s">{sub}</div>
-              {load > 0 && <div className={`x${burden !== null && burden > 30 ? ' warn' : ''}`}>ผ่อน {baht(load)}/เดือน{burden !== null ? ` (${num1(burden)}%)` : ''}</div>}
+              <div className="s">{sub}{load > 0 && <span className={`pl-hero-inst${burden !== null && burden > 30 ? ' warn' : ''}`} data-hero-inst> · ผ่อน {baht(load)}/เดือน{burden !== null ? ` (${num1(burden)}%)` : ''}</span>}</div>
             </>
           );
           return (
