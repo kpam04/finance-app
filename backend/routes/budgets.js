@@ -89,7 +89,7 @@ router.get('/', async (req, res) => {
         repeat: b.repeat !== false,
         status: !enabled ? 'off' : percent >= 100 ? 'over' : percent >= b.alertThreshold ? 'warning' : 'ok',
         lumpy,
-        pace_status: paceStatus({ enabled, spent, limit: b.amountLimit, lumpy, elapsed }),
+        pace_status: paceStatus({ enabled, spent, limit: b.amountLimit, lumpy, elapsed, threshold: b.alertThreshold }),
         elapsed_pct: elapsed,
         reserved: reserved ? { total: reserved.total, groups: groupItems(reserved.items).slice(0, 5) } : null,
         forecast: forecast

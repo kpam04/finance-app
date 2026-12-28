@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { parseNaturalLanguage } from '../utils/aiParser.js';
+import { parseNaturalLanguageMulti } from '../utils/aiParser.js';
 import { api } from '../api.js';
 import { prepareReceiptImage } from '../utils/receiptImage.js';
 import { receiptToDraft, receiptReady, itemsToDrafts, fallbackReasonFor, rulesCodeFor } from '../utils/aiDrafts.js';
@@ -27,7 +27,7 @@ const saveFlag = () => {
 const QUOTA_WARN = 5;
 
 // รอ AI แยกข้อความได้นานสุดเท่านี้ ถ้าเกินใช้ผลจากกฎแทน
-const AI_WAIT_MS = 10000;
+const AI_WAIT_MS = 15000; // Typhoon ช่วงหนาแน่นตอบช้า (p90 ~14 วิ) เดิม 10 วิ จึงสลับไปใช้กฎบ่อย
 
 const linkBtn = {
   background: 'none', border: 'none', padding: 0, font: 'inherit',
@@ -204,33 +204,36 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
   }, [scanState]);
 
   // ร่างจากกฎ (ใช้เมื่อไม่ได้เปิด AI หรือ AI ใช้ไม่ได้) reason = เหตุผลที่ไม่ได้ใช้ AI (แสดงในการ์ดยืนยัน)
-  const rulesDraft = (req, reason, code = '') => {
-    const draft = parseNaturalLanguage(req.parseText, catsRef.current);
-    if (!draft) return null;
-    if (req.source === 'voice') {
-      draft.raw_text = req.raw; // ข้อความที่ได้ยินจริง (ไว้ให้ผู้ใช้เทียบในหน้ายืนยัน)
-      draft.normalized_text = req.parseText;
-      draft.source = 'voice';
-    }
-    if (reason) draft.fallback_reason = reason;
-    if (code) draft.fallback_code = code; // ใช้เลือกหัวข้อกล่องแจ้งในการ์ดยืนยัน
-    return draft;
+  //  ข้อความเดียวมีหลายยอดเงิน (เช่น "กาแฟ 65 ข้าว 50") = หลายร่าง ตรวจทีละรายการเหมือนผลจาก AI
+  const rulesDrafts = (req, reason, code = '') => {
+    const list = parseNaturalLanguageMulti(req.parseText, catsRef.current);
+    return list.map((draft) => {
+      if (req.source === 'voice') {
+        draft.raw_text = req.raw; // ข้อความที่ได้ยินจริง (ไว้ให้ผู้ใช้เทียบในหน้ายืนยัน)
+        draft.normalized_text = req.parseText;
+        draft.source = 'voice';
+      }
+      if (reason) draft.fallback_reason = reason;
+      if (code) draft.fallback_code = code; // ใช้เลือกหัวข้อกล่องแจ้งในการ์ดยืนยัน
+      return draft;
+    });
   };
 
   // code = รหัสเหตุผลสำหรับสถิติ (consent_off / quota / timeout ...) timeoutRef = รหัสอ้างอิงคำขอ AI ที่รอเกินเวลา/ผู้ใช้ยกเลิก
   const openRules = (req, reason, code = 'unavailable', timeoutRef = '') => {
-    const draft = rulesDraft(req, reason, code);
-    if (!draft) {
+    const drafts = rulesDrafts(req, reason, code);
+    if (!drafts.length) {
       setMsg(req.source === 'voice' ? SPEECH_MESSAGES['no-speech'] : 'ไม่พบข้อความ กรุณาพิมพ์ใหม่');
       return;
     }
-    // สถิติ (ไม่รอผล ไม่กระทบการใช้งาน): บันทึกว่าใช้กฎแทน AI เพื่อนับว่าผู้ใช้ต้องแก้ช่องไหน
+    // สถิติ (ไม่รอผล ไม่กระทบการใช้งาน): บันทึกว่าใช้กฎแทน AI เพื่อนับว่าผู้ใช้ต้องแก้ช่องไหน (1 ครั้งต่อข้อความ ทุกร่างใช้บันทึกเดียวกัน)
     if (typeof api.aiRulesEvent === 'function') {
-      draft.stats_event = Promise.resolve(api.aiRulesEvent({ source: req.source, reason: code, ...(timeoutRef ? { timeout_ref: timeoutRef } : {}) }))
+      const ev = Promise.resolve(api.aiRulesEvent({ source: req.source, reason: code, ...(timeoutRef ? { timeout_ref: timeoutRef } : {}) }))
         .then((r) => (r && r.data && r.data.event_id) || null)
         .catch(() => null);
+      drafts.forEach((d) => { d.stats_event = ev; });
     }
-    draftCb.current(draft);
+    draftCb.current(drafts.length === 1 ? drafts[0] : drafts);
     setText('');
   };
 
@@ -525,7 +528,7 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
 
       {aiBusy && (
         <div data-ai-thinking style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: '#4b5563' }}>
-          <span><IconSpark size={14} /> AI กำลังวิเคราะห์ข้อความ... {aiElapsed} วินาที <span style={{ color: '#9ca3af' }}>(ถ้าเกิน {AI_WAIT_MS / 1000} วินาที ระบบจะใช้การแยกแบบกฎแทน)</span></span>
+          <span><IconSpark size={14} /> AI กำลังวิเคราะห์ข้อความ... {aiElapsed} วินาที <span style={{ color: '#9ca3af' }}>(ถ้าเกิน {AI_WAIT_MS / 1000} วินาที ระบบจะแยกรายการให้แบบอัตโนมัติแทน)</span></span>
           <button type="button" className="btn btn-sm btn-light" data-ai-cancel onClick={cancelAi}>ยกเลิก ใช้แบบกฎ</button>
         </div>
       )}

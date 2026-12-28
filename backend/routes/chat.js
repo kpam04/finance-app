@@ -11,7 +11,7 @@ const { aiConfig, AiError, intEnv } = require('../services/ai/aiClient');
 const { checkAndBump, chatDailyLimit, usedToday, globalAllow } = require('../services/ai/quota');
 const { redactSensitive } = require('../services/ai/redact');
 const { policyAccepted } = require('../utils/policy');
-const { understandByAi } = require('../services/chat/understand');
+const { understandByAi, findKeyword, clean } = require('../services/chat/understand');
 const { readPurchase } = require('../services/chat/afford');
 const { understandLocal, nextCtxOf } = require('../services/chat/pipeline');
 const { listTerms } = require('../services/terms');
@@ -96,6 +96,8 @@ router.post('/', perMinute, async (req, res) => {
           try {
             const r = await understandByAi(safe, cats, { timeoutMs: intEnv(process.env.CHAT_AI_TIMEOUT_MS, 15000) });
             spec = r.spec;
+            // AI ไม่ได้ระบุหมวด แต่คำถามพูดถึงของบางอย่าง (เช่น "ซื้อกาแฟไปกี่บาท") ค้นจากบันทึกช่วยจำแทนการตอบยอดรวม
+            if (spec && spec.intent === 'spend' && !spec.category) { const kw = findKeyword(clean(safe)); if (kw) spec.keyword = kw; }
             model = r.model;
             source = 'ai';
             aiOk = true;

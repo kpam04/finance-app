@@ -250,8 +250,7 @@ const css = `
 .pl-empty { margin: 8px 0 0; font-size: 13px; color: #6b7280; line-height: 1.6; }
 /* ===== ภาพรวม: การ์ดสรุป 4 ใบ ===== */
 .pl-hero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-.pl-hero-c { min-width: 0; padding: 12px 14px; border: 1px solid #ECE6DA; border-left: 4px solid #9AAB91; border-radius: 12px; background: #fff; text-align: left; font: inherit; color: inherit; }
-.pl-hero-c.warn { border-left-color: #E2A27E; }
+.pl-hero-c { min-width: 0; padding: 12px 14px; border: 1px solid #ECE6DA; border-radius: 12px; background: #fff; text-align: left; font: inherit; color: inherit; }
 .pl-hero-c .l { font-size: 12px; color: #6b7280; }
 .pl-hero-c .v { margin: 2px 0; font-size: 21px; font-weight: 700; color: #3F3A34; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-hero-c.warn .v { color: #B45A2A; }
@@ -437,7 +436,8 @@ const css = `
 .pl-aibox.closed { padding-bottom: 6px; }
 .pl-sysbox.closed .pl-sec-h { border-bottom-color: transparent; }
 @media (max-width: 480px) { .pl-sec-h { flex-wrap: nowrap; } .pl-sec-n, .pl-sec-m { display: none; } .pl-sec-acts .pl-link { white-space: nowrap; padding: 2px; } .pl-mob-only { display: inline !important; } .pl-sec-m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .pl-sec-t { white-space: nowrap; } }
-.pl-sysbox .pl-sec-h { padding-bottom: 2px; border-bottom: 1px solid #f0ebe0; }
+.pl-sysbox .pl-sec-h { padding: 2px 0 8px; border-bottom: 1px solid #f0ebe0; } /* ระยะบน-ล่างของหัวข้อเท่ากัน ปุ่มไม่ชิดเส้นคั่น */
+.pl-sec-t { line-height: 1.4; }
 .pl-sysbox .pl-item:first-of-type { border-top: none; }
 .pl-aicta { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; border: 1px dashed #CFDBC8; background: #FAFCF8; }
 .pl-aicta-ic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: #E8EFE3; color: #5E7558; }

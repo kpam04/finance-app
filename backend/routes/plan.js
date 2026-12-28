@@ -429,12 +429,22 @@ router.put('/goals/:id', async (req, res) => {
     const justCompleted = !isDone(goal) && reachedTarget(next);
     if (justCompleted) set.completed_at = new Date();
     await Goal.updateOne({ _id: goal._id }, { $set: set });
+    // ลดยอดที่ออมแล้วตอนย้ายกลับ: ส่วนที่ลดคืนเข้าเงินคงเหลือ (สร้างรายการถอนให้เห็นในหน้ารายการ)
+    let refunded = 0;
+    if (reopen && isDone(goal) && set.saved_amount !== undefined) {
+      try {
+        ({ refunded } = await goalSaving.refundOnReopen(req.userId, goal, set.saved_amount));
+      } catch (e) {
+        console.error('[plan/goals/reopen-refund]', e.message);
+      }
+    }
     if (justCompleted) {
       const fresh = await Goal.findById(goal._id).lean();
       return res.json({ success: true, message: 'ออมครบตามเป้าหมายแล้ว', data: { goal: null, just_completed: true, achievement: achievementOut(fresh) } });
     }
     const { goalEvals } = await loadPlan(req.userId);
-    res.json({ success: true, message: reopen ? 'ย้ายกลับไปกำลังออมแล้ว' : 'บันทึกการแก้ไขแล้ว', data: { goal: goalEvals.find((g) => g.goal_id === String(goal._id)) || null } });
+    const reopenMsg = refunded > 0 ? `ย้ายกลับไปกำลังออมแล้ว เงิน ฿${refunded.toLocaleString('th-TH', { maximumFractionDigits: 2 })} กลับไปที่เงินคงเหลือ` : 'ย้ายกลับไปกำลังออมแล้ว';
+    res.json({ success: true, message: reopen ? reopenMsg : 'บันทึกการแก้ไขแล้ว', data: { goal: goalEvals.find((g) => g.goal_id === String(goal._id)) || null, refunded } });
   } catch (e) {
     console.error('[plan/goals/update]', e.message);
     fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');

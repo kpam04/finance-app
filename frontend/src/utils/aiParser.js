@@ -312,3 +312,41 @@ export function parseNaturalLanguage(text, categories = [], now = new Date()) {
     raw_text: raw,
   };
 }
+
+// ตัวเลขที่ตามด้วยหน่วยนับ (2 แก้ว, 3 ชิ้น) ไม่ใช่จำนวนเงิน — ไม่ใช้เป็นจุดตัดรายการ
+const COUNT_UNIT = /^\s*(แก้ว|ชิ้น|อัน|ขวด|กล่อง|จาน|ห่อ|ถุง|คน|ครั้ง|ลิตร|กิโล|กก\.?|ตัว|ใบ|ชุด|เดือน|วัน|คืน|แพ็ค|แพค|เล่ม|ลูก|โหล|ที่|ถ้วย|ชาม|ซอง|หลอด|เม็ด|ม้วน|คู่)/;
+const MAX_RULE_ITEMS = 5;
+
+/**
+ * แยกข้อความที่มีหลายรายการ (เช่น "กาแฟ 65 ข้าว 50") เป็นหลายร่าง ด้วยกฎ — ใช้ตอน AI ใช้ไม่ได้
+ * ตัดหลังจำนวนเงินแต่ละตัว (รวมคำว่า บาท) / วันที่อ่านจากทั้งประโยคแล้วใช้กับทุกรายการ
+ * เจอจำนวนเงินตัวเดียว (หรือแยกแล้วไม่สมเหตุสมผล) = คืนรายการเดียวแบบเดิม
+ */
+export function parseNaturalLanguageMulti(text, categories = [], now = new Date()) {
+  const single = parseNaturalLanguage(text, categories, now);
+  if (!single) return [];
+  const { date, cleanedText } = extractDateAndCleanText(text.trim(), now);
+  const re = /\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:บาท|baht|thb|฿|บ\.))?/gi;
+  const cuts = [];
+  let m;
+  while ((m = re.exec(cleanedText)) !== null) {
+    const end = m.index + m[0].length;
+    if (COUNT_UNIT.test(cleanedText.slice(end))) continue; // จำนวนชิ้น ไม่ใช่ยอดเงิน
+    cuts.push(end);
+  }
+  if (cuts.length < 2) return [single];
+  const parts = [];
+  let start = 0;
+  cuts.forEach((end, i) => {
+    const seg = cleanedText.slice(start, i === cuts.length - 1 ? cleanedText.length : end).replace(/^[\s,，、]+|[\s,，、]+$/g, '').replace(/^(และ|กับ|แล้วก็|แล้ว)\s*/, '');
+    start = end;
+    if (seg) parts.push(seg);
+  });
+  // ทุกส่วนต้องมีทั้งข้อความ (อย่างน้อย 2 ตัวอักษร) และตัวเลข ไม่งั้นถือว่าเป็นรายการเดียว (เช่น "ค่าเช่า 3,500 แบ่ง 2")
+  const ok = parts.length >= 2 && parts.every((p) => /\d/.test(p) && p.replace(/[\d,.\s]|บาท|baht|thb|฿|บ\./gi, '').length >= 2);
+  if (!ok) return [single];
+  return parts.slice(0, MAX_RULE_ITEMS).map((p) => {
+    const d = parseNaturalLanguage(p, categories, now);
+    return d ? { ...d, transaction_date: date, raw_text: text.trim() } : null;
+  }).filter(Boolean);
+}

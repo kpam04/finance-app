@@ -68,6 +68,11 @@ function ShortDate({ iso }) {
   const rel = m[0] === localIso(now) ? 'วันนี้' : m[0] === localIso(y) ? 'เมื่อวาน' : '';
   return <>{Number(m[3])} {TH_MON[Number(m[2]) - 1]}{rel && <small>{rel}</small>}</>;
 }
+// วันที่แบบเต็มสำหรับจอใหญ่: 28 ธ.ค. 2569 (พ.ศ. ให้ตรงกับส่วนอื่นของแอป)
+const thDate = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m ? `${Number(m[3])} ${TH_MON[Number(m[2]) - 1]} ${Number(m[1]) + 543}` : iso || '-';
+};
 const IconMore = () => (<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="18.5" cy="12" r="1.7" /></svg>);
 
 const IconEdit = () => (
@@ -149,6 +154,8 @@ const txCss = `
 .tx-sav-sum b { color: #3F3A34; }
 .tx-sav-sum .in b { color: #3E7E7A; }
 .tx-sav-sum .out b { color: #4F6E80; }
+/* แท็บเล็ตขึ้นไป: ตารางเต็มความกว้างกรอบ (เดิมเต็มเฉพาะจอ ≥ 900px จอ 641–899 จึงหดตามเนื้อหา) */
+@media (min-width: 641px) { .transactions-table { display: table; width: 100%; overflow: visible; white-space: normal; } .transactions-table td[data-label="วันที่"], .transactions-table td[data-label="จำนวนเงิน"], .transactions-table td.actions, .transactions-table th { white-space: nowrap; } }
 @media (max-width: 760px) { .tx-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tx-field.tx-wide { grid-column: 1 / -1; } }
 /* จอกว้าง: ทั้งหน้ากว้างสุด 1040px อยู่กลางจอ (การ์ดเพิ่มรายการกับการ์ดรายการขอบตรงกัน) และช่องกรองกว้างพอดีข้อมูล ชิดซ้าย */
 .transactions-page { max-width: 1040px; margin-left: auto; margin-right: auto; }
@@ -918,7 +925,7 @@ export default function Transactions() {
                 <tr key={t.transaction_id} className={isAdjust(t) ? 'tx-adj-row' : undefined}>
 
                   <td data-label="วันที่">
-                    <span className="tx-d-only">{t.transaction_date}</span>
+                    <span className="tx-d-only">{thDate(t.transaction_date)}</span>
                     <span className="tx-m-only tx-dshort"><ShortDate iso={t.transaction_date} /></span>
                   </td>
 

@@ -189,7 +189,10 @@ function analyze({ txns = [], categories = [], todayIso = bangkokToday(), month 
       const lumpy = lumpyIds.has(id);
       const fixedAvg = baseAvg !== null ? (baseFixed.get(id) || 0) / baseN : 0;
       const varAvg = baseAvg !== null ? Math.max(0, baseAvg - fixedAvg) : 0;
-      const expected = baseAvg !== null && daysElapsed > 0 ? fixedAvg + (lumpy ? varAvg : varAvg * (daysElapsed / dim)) : null;
+      // ค่าประจำ/งวดผ่อนของเดือนนี้ไม่ใช่พฤติกรรม: ใช้ค่าที่มากกว่าระหว่างเดือนนี้กับค่าเฉลี่ย (แบบเดียวกับตัวพยากรณ์)
+      //  กันงวดผ่อนชิ้นใหม่ (เดือนก่อน ๆ ยังไม่มี) ทำให้หมวดดูสูงผิดปกติ
+      const fixedNow = Math.max(cur.catFixed.get(id) || 0, fixedAvg);
+      const expected = baseAvg !== null && daysElapsed > 0 ? fixedNow + (lumpy ? varAvg : varAvg * (daysElapsed / dim)) : null;
       const ratio = expected && expected > 0 ? amount / expected : null;
       const excess = expected !== null ? amount - expected : null;
       const flagged = daysElapsed >= MIN_DAYS_PROJECTION && ratio !== null && ratio >= ANOMALY_RATIO && excess >= ANOMALY_MIN_EXCESS;

@@ -42,12 +42,14 @@ function TrendChart({ data, balances }) {
 
   const n = data.length;
   const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expense]));
-  const hasLine = !!balances && balances.length === n;
+  const hasLine = !!balances && balances.length === n; // มียอดคงเหลือรายเดือน (แสดงในกล่องตอนชี้/แตะ)
+  // เส้นยอดคงเหลือทับแท่งเอาออกแล้ว (28 ธ.ค.): ใช้สเกลแยกจากแท่ง ผู้ทดลองสับสนว่าจุดสูงกว่าแท่ง — ตัวเลขยังอยู่ในกล่องตอนชี้/แตะ
+  const drawLine = false;
   const balancesKey = hasLine ? balances.join(',') : '';
 
   React.useLayoutEffect(() => {
     const el = plotRef.current;
-    if (!hasLine || !el) {
+    if (!drawLine || !hasLine || !el) {
       setGeo(null);
       return undefined;
     }
@@ -63,7 +65,11 @@ function TrendChart({ data, balances }) {
         h: el.clientHeight,
         top: cols[0].offsetTop + bars.offsetTop,
         height: bars.offsetHeight,
-        x: Array.from(cols).map((c) => c.offsetLeft + c.offsetWidth / 2),
+        // จุดของเส้นอยู่กึ่งกลางแท่งรายรับ (สีเขียว) ของแต่ละเดือน — เดือนที่ยอดเป็น 0 ใช้ตำแหน่งของแท่งรายรับที่เว้นไว้
+        x: Array.from(cols).map((c) => {
+          const inc = c.querySelector('[data-bar="income"]');
+          return inc ? c.offsetLeft + inc.offsetLeft + inc.offsetWidth / 2 : c.offsetLeft + c.offsetWidth / 2;
+        }),
       });
     };
     measure();
@@ -81,7 +87,7 @@ function TrendChart({ data, balances }) {
 
   // เส้นยอดคงเหลือใช้สเกลของตัวเอง (ต่ำสุด-สูงสุดของ 6 เดือน เว้นขอบบน/ล่าง) เพราะยอดคงเหลืออาจใหญ่หรือติดลบเทียบกับแท่ง
   let line = null;
-  if (hasLine && geo) {
+  if (drawLine && hasLine && geo) {
     const lo = Math.min(...balances);
     const hi = Math.max(...balances);
     const yPct = (v) => (hi === lo ? 50 : 10 + ((v - lo) / (hi - lo)) * 80);
@@ -263,7 +269,7 @@ function TrendChart({ data, balances }) {
           รายจ่าย
         </span>
 
-        {hasLine && (
+        {drawLine && hasLine && (
           <span data-balance-legend>
             <span style={{
               display: 'inline-block',
@@ -304,7 +310,7 @@ function CardTitle({ icon, children, right }) {
 
 // การ์ดสัดส่วนรายจ่าย: กราฟโดนัทซ้าย (ยอดรวมตรงกลาง) รายการขวา / ชี้หรือแตะหมวดเพื่อดูยอดหมวดนั้นตรงกลาง
 const pieCss = `
-  .pie-wrap { display: flex; align-items: center; justify-content: flex-start; gap: 32px; flex-wrap: wrap; padding-left: 8px; }
+  .pie-wrap { display: flex; align-items: center; justify-content: center; gap: 32px; flex-wrap: wrap; padding-left: 8px; flex: 1 1 auto; align-content: center; } /* การ์ดถูกยืดให้สูงเท่ากราฟข้าง ๆ: วงกลม + รายการหมวดอยู่กลางการ์ดแนวตั้ง */
   .pie-chart { position: relative; flex-shrink: 0; }
   .pie-chart svg { display: block; overflow: visible; }
   .pie-slice { cursor: pointer; transition: opacity 0.2s ease, transform 0.2s ease; }
@@ -517,6 +523,15 @@ const spendCss = `
   .sum-bar i { display: block; height: 100%; border-radius: 9px; }
   .sum-more { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: #5E7558; cursor: pointer; }
   /* มือถือ: การ์ดสรุป 2×2 + การ์ดงบ / ปุ่มปรับยอด-ดูงบขึ้นไปข้างหัวข้อ / แถบงบยาวด้านล่างแสดงเฉพาะตอนเปิดดูแยกหมวด */
+  /* แท็บเล็ต: การ์ดเล็กใน Insight เคยถูกบีบ 2 ช่องในครึ่งจอจนข้อความถูกตัด */
+  @media (min-width: 641px) and (max-width: 1024px) {
+    .db-rank-row { grid-template-columns: 1fr !important; }
+    /* จำนวนช่องตามจำนวนการ์ด ไม่ให้มีใบเดี่ยวค้างแถวล่าง: 3 ใบ = แถวเดียว 3 ช่อง / 2 หรือ 4 ใบ = 2 ช่อง (4 ใบ = 2×2) */
+    .db-rank-row .it-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .db-rank-row .it-tiles:has(> .it-t:nth-child(4)),
+    .db-rank-row .it-tiles:not(:has(> .it-t:nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .db-rank-row .it-tiles:not(:has(> .it-t:nth-child(4))) > .it-t:nth-child(3) .it-pop { left: auto; right: 0; }
+  }
   @media (max-width: 640px) {
     .sum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; margin-bottom: 12px !important; }
     .sum-m { display: flex !important; }
@@ -740,7 +755,7 @@ export default function Dashboard() {
 
       {/* การ์ดสรุปยอด 3 ใบ: รายรับ (+ ยอดยกมา) / รายจ่าย / ยอดคงเหลือ */}
       <div className="sum-grid" style={grid(3)}>
-        <div className="sum-c" style={{ ...cardStyle, borderLeft: '4px solid #16a34a' }}>
+        <div className="sum-c" style={cardStyle}>
           <div className="sum-l">
             <div className="sum-t">รายรับ{monthWord}</div>
             <div className="sum-v" style={{ color: '#16a34a' }}><Money n={summary.total_income} /></div>
@@ -753,7 +768,7 @@ export default function Dashboard() {
             </div>
           )}
         </div>
-        <div className="sum-c" style={{ ...cardStyle, borderLeft: '4px solid #EE8A3C' }}>
+        <div className="sum-c" style={cardStyle}>
           <div className="sum-l">
             <div className="sum-t">รายจ่าย{monthWord}</div>
             <div className="sum-v" style={{ color: '#D0661A' }}><Money n={summary.total_expense} /></div>
@@ -766,7 +781,7 @@ export default function Dashboard() {
             </div>
           )}
         </div>
-        <div className="sum-c" style={{ ...cardStyle, borderLeft: '4px solid #4f46e5' }}>
+        <div className="sum-c" style={cardStyle}>
           <div className="sum-l">
             <div className="sum-h">
               <div className="sum-t">เงินคงเหลือ</div>
@@ -797,7 +812,7 @@ export default function Dashboard() {
           const pct = spendable.limit > 0 ? Math.min(100, (spendable.spent / spendable.limit) * 100) : 0;
           const cats = spendable.categories || [];
           return (
-            <div className="sum-c sum-m" style={{ ...cardStyle, borderLeft: `4px solid ${over ? '#E2A27E' : '#9AAB91'}` }} data-sum-budget>
+            <div className="sum-c sum-m" style={cardStyle} data-sum-budget>
               <div className="sum-l">
                 <div className="sum-h">
                   <div className="sum-t">งบเดือนนี้</div>
@@ -813,7 +828,7 @@ export default function Dashboard() {
             </div>
           );
         })() : (
-          <div className="sum-c sum-m" style={{ ...cardStyle, borderLeft: '4px solid #D6CFC4' }} data-sum-budget-empty>
+          <div className="sum-c sum-m" style={cardStyle} data-sum-budget-empty>
             <div className="sum-l">
               <div className="sum-h">
                 <div className="sum-t">งบเดือนนี้</div>
@@ -949,8 +964,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* อันดับหมวด + Insight */}
-      <div style={grid(2)}>
+      {/* อันดับหมวด + Insight (แท็บเล็ต: เรียงลง กล่อง Insight เต็มความกว้าง) */}
+      <div className="db-rank-row" style={grid(2)}>
         <div style={cardStyle}>
           <CardTitle
             icon="rank"

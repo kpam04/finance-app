@@ -14,9 +14,11 @@ const baht = (n) => `฿${Number(round2(n)).toLocaleString('en-US', { maximumFra
 
 const SUGGEST_DEFAULT = ['งบเหลือเท่าไหร่', 'เทียบเดือนที่แล้ว', 'หมวดไหนใช้เยอะสุด', 'รายการแพงสุดเดือนนี้'];
 
-async function sumBy(userId, type, p, catId = null) {
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+async function sumBy(userId, type, p, catId = null, keyword = null) {
   const match = { user: oid(userId), type, date: { $gte: p.from, $lt: p.to } };
   if (catId) match.category = oid(catId);
+  if (keyword) match.note = { $regex: escRe(keyword), $options: 'i' }; // ค้นคำในบันทึกช่วยจำ
   const [r] = await Transaction.aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: '$amount' }, n: { $sum: 1 } } }]);
   return { total: r ? round2(r.total) : 0, n: r ? r.n : 0 };
 }
@@ -74,6 +76,18 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     return {
       text: over ? `งบรวมเดือนนี้เกินไปแล้ว ${baht(-left)}` : `งบรวมเดือนนี้เหลือ ${baht(left)}`,
       answer: { kind: 'budget', title: over ? 'งบรวมเดือนนี้เกินไปแล้ว' : 'งบรวมเดือนนี้เหลือ', value: Math.abs(left), over, sub: `จาก ${baht(limit)} · ใช้ไปแล้ว ${pct}%`, pct, items: rows.slice(0, 3).map((r) => ({ name: r.name, left: r.left, pct: r.pct })), more: Math.max(0, rows.length - 3), note, action: { to: '/budgets', label: 'ดูหน้างบประมาณ' } },
+    };
+  }
+
+  // ถามค่าของบางอย่างที่ไม่ใช่ชื่อหมวด (เช่น ค่ากาแฟ): รวมจากรายการที่บันทึกช่วยจำมีคำนั้น — ไม่เจอก็บอกตรง ๆ ไม่ตอบยอดรวมทั้งหมด
+  if (spec.intent === 'spend' && !cat && spec.keyword) {
+    const kw = spec.keyword;
+    const s = await sumBy(userId, 'expense', p, null, kw);
+    const title = `ใช้ค่า${kw}${p.label}`;
+    if (!s.n) return { text: `ไม่พบรายการที่มีคำว่า "${kw}" ${p.label}ค่ะ`, answer: { kind: 'text', note: 'ค้นจากบันทึกช่วยจำของรายการ ถ้าอยากดูทั้งหมวด ลองถามด้วยชื่อหมวด เช่น "ค่าอาหารเดือนนี้"', action: { to: '/transactions', label: 'ดูหน้ารายการ' } } };
+    return {
+      text: `${title} ${baht(s.total)}`,
+      answer: { kind: 'amount', title, value: s.total, sub: `จาก ${s.n} รายการที่มีคำว่า "${kw}"`, note: 'ค้นจากบันทึกช่วยจำ ไม่รวมการออมและการปรับยอด', action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
     };
   }
 

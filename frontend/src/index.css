@@ -502,7 +502,8 @@ label {
   border: none;
   border-radius: 9px;
 
-  background: var(--primary);
+  /* ปุ่มหลักใช้สีเข้มตั้งแต่แรก (เดิมเขียวอ่อน ดูเหมือนกดไม่ได้บนมือถือที่ไม่มี hover) */
+  background: var(--primary-dark);
   color: #ffffff;
 
   font: inherit;
@@ -513,11 +514,13 @@ label {
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--primary-dark);
+  background: #5F7359;
 }
 
+/* ปุ่มที่ยังกดไม่ได้: สีเทา ให้ต่างจากปุ่มปกติชัด ๆ */
 .btn:disabled {
-  opacity: 0.6;
+  background: #E4E1DC;
+  color: #A39B90;
   cursor: not-allowed;
 }
 

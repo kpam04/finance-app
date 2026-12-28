@@ -116,7 +116,8 @@ function elapsedPct(year, month, now = Date.now()) {
 //  ทยอยจ่าย: easy (สบาย) / careful (ระวังนิดนึง) / pause (พักก่อน) / over (เกินงบ)  เดือนอดีต: within (อยู่ในงบ) / over
 //  จ่ายเป็นก้อน: unpaid (ยังไม่จ่าย) / paid (จ่ายแล้ว) / over (เกินงบ)
 //  ปิดไว้: off / เดือนอนาคต: null
-function paceStatus({ enabled, spent, limit, lumpy, elapsed }) {
+// threshold (ไม่บังคับ) = เกณฑ์แจ้งเตือนของงบ (%): ใช้ถึงเกณฑ์แล้วป้ายต้องไม่ขึ้น "ปกติ" (กระดิ่งเตือนแล้ว ป้ายต้องไม่ขัดกัน)
+function paceStatus({ enabled, spent, limit, lumpy, elapsed, threshold = null }) {
   if (!enabled) return 'off';
   const pct = limit > 0 ? (spent / limit) * 100 : 0;
   if (lumpy) return spent <= 0 ? 'unpaid' : spent > limit ? 'over' : 'paid';
@@ -124,8 +125,9 @@ function paceStatus({ enabled, spent, limit, lumpy, elapsed }) {
   if (spent > limit) return 'over';
   if (elapsed >= 100) return 'within';
   const ahead = pct - elapsed;
-  if (ahead <= 0) return 'easy';
-  return ahead <= PACE_CAREFUL ? 'careful' : 'pause';
+  const byPace = ahead <= 0 ? 'easy' : ahead <= PACE_CAREFUL ? 'careful' : 'pause';
+  if (byPace === 'easy' && threshold > 0 && pct >= threshold) return 'careful';
+  return byPace;
 }
 
 // สรุป "ใช้ได้อีก" ของเดือนปัจจุบัน (ใช้บน Dashboard)

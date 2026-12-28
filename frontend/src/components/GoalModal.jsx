@@ -106,7 +106,7 @@ export default function GoalModal({ goal, draft = null, reopen = false, onClose,
       <style>{css}</style>
       <form className="gm-box" role="dialog" aria-modal="true" aria-labelledby="gm-title" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <h3 id="gm-title">{reopen ? 'ย้ายกลับไปกำลังออม' : editing ? 'แก้ไขเป้าหมาย' : 'เพิ่มเป้าหมายการออม'}</h3>
-        {reopen && <p className="gm-note" data-gm-reopen-note>แก้ “ออมไว้แล้ว” ให้เป็นยอดที่ถูกต้อง (ต้องน้อยกว่ายอดเป้าหมาย) แล้วกดบันทึก เป้าหมายจะกลับไปอยู่ใน “กำลังออม”</p>}
+        {reopen && <p className="gm-note" data-gm-reopen-note>แก้ “ออมไว้แล้ว” ให้เป็นยอดที่ถูกต้อง (ต้องน้อยกว่ายอดเป้าหมาย) แล้วกดบันทึก เป้าหมายจะกลับไปอยู่ใน “กำลังออม” ส่วนที่ลดลงจะคืนเข้าเงินคงเหลือ (บันทึกเป็นรายการถอนในหน้ารายการ)</p>}
         {error && <p className="gm-error" data-form-error role="alert">{error}</p>}
         <label className="gm-field">
           <span>ชื่อเป้าหมาย</span>

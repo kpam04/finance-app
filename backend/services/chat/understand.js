@@ -58,6 +58,17 @@ function findCategory(t, categories) {
   return null;
 }
 
+// คำของรายการที่ถาม เมื่อไม่ตรงชื่อหมวด เช่น "ใช้ค่ากาแฟไปเท่าไหร่" → "กาแฟ" (ใช้ค้นในบันทึกช่วยจำ)
+//  จับเฉพาะรูป "ค่า<คำ>" หรือ "ซื้อ<คำ>" ที่ตามด้วยคำบอกช่วงเวลา/คำถาม — คำกว้าง ๆ เช่น "ค่าใช้จ่าย" ไม่นับ
+const KW_STOP = new Set(['ใช้จ่าย', 'ใช้', 'จ่าย', 'ทั้งหมด', 'รวม', 'ต่างๆ', 'อื่นๆ', 'ใช้สอย', 'ของ', 'อะไร', 'ไหน']);
+const KW_END = '(?=\\s|ไป|ทั้ง|เดือน|สัปดาห์|อาทิตย์|วันนี้|เมื่อวาน|ปีนี้|เท่า|กี่|รวม|หมด|บ้าง|ล่ะ|หล่ะ|$)';
+function findKeyword(t) {
+  const m = new RegExp(`(?:ค่า|ซื้อ)\\s*([ก-๙a-z0-9]{2,20}?)${KW_END}`).exec(t);
+  if (!m) return null;
+  const kw = m[1].trim();
+  return kw && !KW_STOP.has(kw) && Array.from(kw).length >= 2 ? kw : null;
+}
+
 // กฎจับคำ: คืนผล หรือ null ถ้าไม่แน่ใจ (ให้ AI ช่วยต่อ)
 function understandByRules(text, categories = [], now = Date.now(), terms = []) {
   const t = clean(text);
@@ -86,7 +97,10 @@ function understandByRules(text, categories = [], now = Date.now(), terms = []) 
   if (/แพงสุด|แพงที่สุด|รายการ.{0,10}(ใหญ่|เยอะ|มาก)(ที่)?สุด|จ่าย.{0,6}(เยอะ|มาก)(ที่)?สุด.{0,6}(ครั้ง|รายการ)/.test(t)) return { intent: 'top_items', ...base };
   if (/หมวด.{0,10}(ไหน|อะไร).{0,12}(เยอะ|มาก|สุด)|อันดับ|ใช้.{0,6}(อะไร|ไหน).{0,6}(เยอะ|มาก)(ที่)?สุด|เงินหมดไปกับอะไร/.test(t)) return { intent: 'rank', ...base };
   if (/รายรับ|รายได้|ได้เงิน|เงินเข้า/.test(t)) return { intent: 'income', ...base };
-  if (/(ใช้|จ่าย|หมด|รายจ่าย|ค่า).{0,24}(เท่าไหร่|เท่าไร|กี่บาท|ไปแล้ว|ทั้งหมด|รวม)|^รายจ่าย|ยอดใช้จ่าย/.test(t)) return { intent: 'spend', ...base };
+  if (/(ใช้|จ่าย|หมด|รายจ่าย|ค่า).{0,24}(เท่าไหร่|เท่าไร|กี่บาท|ไปแล้ว|ทั้งหมด|รวม)|^รายจ่าย|ยอดใช้จ่าย/.test(t)) {
+    const keyword = category ? null : findKeyword(t);
+    return { intent: 'spend', ...base, ...(keyword ? { keyword } : {}) };
+  }
   if (category && /(เท่าไหร่|เท่าไร|กี่บาท)/.test(t)) return { intent: 'spend', ...base };
   return null;
 }
@@ -146,7 +160,8 @@ function understandFollowUp(text, ctx, categories = [], now = Date.now(), terms 
   const period = findPeriod(t, now);
   const ci = findCategoryInfo(t, categories, terms);
   if (!period && !ci) return null;
-  return { intent: ctx.intent, category: ci ? ci.name : ctx.category || null, period: period || ctx.period || 'this_month', ...(ci && ci.term ? { term: ci.term } : {}) };
+  const keyword = !ci && !ctx.category && ctx.intent === 'spend' ? findKeyword(t) || ctx.keyword || null : null; // ถามต่อเรื่องเดิม เช่น "แล้วเดือนที่แล้วล่ะ" หลังถามค่ากาแฟ
+  return { intent: ctx.intent, category: ci ? ci.name : ctx.category || null, period: period || ctx.period || 'this_month', ...(ci && ci.term ? { term: ci.term } : {}), ...(keyword ? { keyword } : {}) };
 }
 
-module.exports = { understandByRules, understandByAi, understandFollowUp, isFollowUp, INTENTS, clean };
+module.exports = { findKeyword, understandByRules, understandByAi, understandFollowUp, isFollowUp, INTENTS, clean };
