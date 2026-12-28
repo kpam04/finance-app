@@ -2,10 +2,11 @@
 // ค่าเริ่มต้นชี้ไป Typhoon API (SCB 10X): AI_BASE_URL=https://api.opentyphoon.ai/v1  AI_MODEL=typhoon-v2.5-30b-a3b-instruct
 // เปลี่ยนผู้ให้บริการได้ด้วยการเปลี่ยน AI_BASE_URL / AI_MODEL / AI_API_KEY (ถ้าผู้ให้บริการใช้รูปแบบ OpenAI เหมือนกัน)
 class AiError extends Error {
-  constructor(code, message) {
+  constructor(code, message, detail = '') {
     super(message);
     this.name = 'AiError';
     this.code = code; // AUTH | BUSY | UNAVAILABLE | BAD_OUTPUT
+    this.detail = detail; // สาเหตุละเอียดสำหรับสถิติ: timeout | network | http_<status> | bad_json (ไม่มีเนื้อหา)
   }
 }
 
@@ -53,18 +54,19 @@ async function postChat({ body, config = aiConfig(), timeoutMs, fetchImpl = glob
       signal: ctrl.signal,
     });
   } catch (e) {
-    throw new AiError('UNAVAILABLE', e && e.name === 'AbortError' ? 'AI ตอบช้าเกินไป' : 'ติดต่อบริการ AI ไม่ได้');
+    const slow = e && e.name === 'AbortError';
+    throw new AiError('UNAVAILABLE', slow ? 'AI ตอบช้าเกินไป' : 'ติดต่อบริการ AI ไม่ได้', slow ? 'timeout' : 'network');
   } finally {
     clearTimeout(timer);
   }
 
-  if (res.status === 401 || res.status === 403) throw new AiError('AUTH', 'บริการ AI ปฏิเสธคีย์');
-  if (res.status === 429) throw new AiError('BUSY', 'บริการ AI ถูกใช้งานหนาแน่น');
-  if (!res.ok) throw new AiError('UNAVAILABLE', `บริการ AI ตอบผิดพลาด (${res.status})`);
+  if (res.status === 401 || res.status === 403) throw new AiError('AUTH', 'บริการ AI ปฏิเสธคีย์', `http_${res.status}`);
+  if (res.status === 429) throw new AiError('BUSY', 'บริการ AI ถูกใช้งานหนาแน่น', 'http_429');
+  if (!res.ok) throw new AiError('UNAVAILABLE', `บริการ AI ตอบผิดพลาด (${res.status})`, `http_${res.status}`);
   try {
     return await res.json();
   } catch (e) {
-    throw new AiError('BAD_OUTPUT', 'AI ตอบในรูปแบบที่อ่านไม่ได้');
+    throw new AiError('BAD_OUTPUT', 'AI ตอบในรูปแบบที่อ่านไม่ได้', 'bad_json');
   }
 }
 

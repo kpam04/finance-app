@@ -31,6 +31,8 @@ function table(title, head, rows) {
 }
 
 const KIND_TH = { 'parse-text': 'แปลงข้อความ (AI)', 'parse-receipt': 'อ่านใบเสร็จ (AI)', 'plan-advice': 'คำแนะนำแผน (AI)', 'rules-text': 'แปลงข้อความ (กฎ)' };
+const DETAIL_TH = { timeout: 'ตอบช้าเกินเวลาที่รอ', network: 'เชื่อมต่อผู้ให้บริการไม่ได้', bad_json: 'ตอบกลับมาอ่านไม่ได้', http_429: 'ผู้ให้บริการแจ้งว่าหนาแน่น (429)' };
+const detailTh = (d) => (!d ? '-' : DETAIL_TH[d] || (/^http_5/.test(d) ? `ผู้ให้บริการขัดข้อง (${d.slice(5)})` : d));
 const REASON_TH = { consent_off: 'ไม่ได้เปิดใช้ AI', quota: 'โควตาหมด', rate: 'ใช้ถี่เกิน', busy: 'ระบบหนาแน่น', timeout: 'AI ตอบช้าเกิน 10 วิ', cancel: 'ผู้ใช้ยกเลิกการรอ', empty: 'AI ไม่พบรายการ', policy: 'ยังไม่ยอมรับนโยบาย', unavailable: 'ระบบ AI ไม่พร้อม', error: 'AI ผิดพลาด' };
 
 async function main() {
@@ -53,7 +55,8 @@ async function main() {
     r.calls.map((c) => [KIND_TH[c.kind] || c.kind, c.total, pct(c.ok, c.total - c.rejected), c.rejected, c.failed, ms(c.avgMs), ms(c.p90Ms), c.kind === 'parse-receipt' ? pct(c.fallback, c.ok) : '-', c.kind === 'parse-text' ? `${c.clientTimeout} / ${c.clientCancel}` : '-']));
   console.log('   สำเร็จ % คิดจากครั้งที่เรียก AI จริง (ไม่รวมครั้งที่ถูกปฏิเสธก่อนเรียกเพราะโควตาหมด/หนาแน่น)');
   console.log('   ไม่ได้ใช้ผล = AI ตอบสำเร็จแต่หน้าเว็บรอเกิน 10 วิ หรือผู้ใช้กดยกเลิกการรอ จึงใช้กฎแทน (นับเฉพาะข้อมูลตั้งแต่รอบนี้)');
-  if (r.errors.length) table('   รหัสข้อผิดพลาด', ['งาน', 'รหัส', 'ครั้ง'], r.errors.map((e) => [KIND_TH[e.kind] || e.kind, e.code, e.count]));
+  if (r.errors.length) table('   รหัสข้อผิดพลาด', ['งาน', 'รหัส', 'สาเหตุ', 'ครั้ง'], r.errors.map((e) => [KIND_TH[e.kind] || e.kind, e.code, detailTh(e.detail), e.count]));
+  console.log('   สาเหตุ "-" = ข้อมูลก่อนเริ่มเก็บสาเหตุละเอียด');
 
   table('2) ใช้กฎแทน AI (แยกตามเหตุผล)', ['เหตุผล', 'ครั้ง'], r.rulesReasons.map((x) => [REASON_TH[x.reason] || x.reason, x.count]));
 

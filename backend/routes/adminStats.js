@@ -13,7 +13,7 @@ const router = express.Router();
 router.use(auth, requireRole('admin', 'owner'));
 
 const MAX_ROWS = 50000; // กันหน่วยความจำ (ข้อมูลเก็บ 1 ปี ปริมาณช่วงทดลองใช้ต่ำกว่านี้มาก)
-const AI_FIELDS = 'user kind intent inputSource model engine ok errorCode latencyMs fallbackUsed confirmed confirmedUnedited editedAmount editedCategory editedDate editedNote editedType ratedUp ratedDown createdAt';
+const AI_FIELDS = 'user kind intent inputSource model engine ok errorCode errorDetail latencyMs fallbackUsed confirmed confirmedUnedited editedAmount editedCategory editedDate editedNote editedType ratedUp ratedDown createdAt';
 const TICKET_FIELDS = 'user type status category aiCategory categoryBy context firstReplyAt resolvedAt closedAt createdAt';
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
   console.error(e);
@@ -82,7 +82,7 @@ router.get('/ai/export', wrap(async (req, res) => {
     const t = thIso(e.createdAt);
     lines.push([
       t.slice(0, 10), t.slice(11, 16), TASK_TH[e.kind || 'parse-text'] || e.kind, SOURCE_TH[e.inputSource] || e.inputSource || '',
-      e.ok ? RESP_TH[responderOf(e)] : '', e.ok ? 'ใช่' : 'ไม่', e.errorCode || '', e.latencyMs ? (e.latencyMs / 1000).toFixed(2) : '',
+      e.ok ? RESP_TH[responderOf(e)] : '', e.ok ? 'ใช่' : 'ไม่', e.errorDetail ? `${e.errorCode} (${e.errorDetail})` : e.errorCode || '', e.latencyMs ? (e.latencyMs / 1000).toFixed(2) : '',
       e.fallbackUsed ? 'ใช่' : '', e.confirmed || 0, e.confirmedUnedited || 0, e.editedAmount || 0, e.editedDate || 0, e.editedCategory || 0, e.editedNote || 0, e.ratedUp || 0, e.ratedDown || 0,
     ]);
   }

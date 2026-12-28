@@ -10,6 +10,7 @@ const schema = new mongoose.Schema({
   model: { type: String, default: '' },
   ok: { type: Boolean, default: true },
   errorCode: { type: String, default: '' },
+  errorDetail: { type: String, default: '' }, // สาเหตุละเอียดตอนล้มเหลว: timeout | network | http_<status> | bad_json
   latencyMs: { type: Number, default: 0 },
   ocrMs: { type: Number, default: 0 }, // เฉพาะอ่านใบเสร็จ: เวลาส่วนที่โมเดล OCR อ่านรูป (latencyMs = รวมทั้งหมด)
   docType: { type: String, default: '' }, // receipt | bill | other

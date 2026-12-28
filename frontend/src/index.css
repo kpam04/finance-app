@@ -1523,3 +1523,10 @@ label {
   }
 }
 
+
+/* กล่องแจ้งในการ์ดยืนยัน: ร่างจากการแยกแบบกฎ (โทนเหลืองอ่อน ไม่ใช่ error) */
+.fb-note { display: flex; gap: 10px; align-items: flex-start; background: #FFF8E6; border: 1px solid #F1DFA6; color: #6B5200; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.fb-note .fb-ic { flex: 0 0 auto; color: #B08900; margin-top: 1px; }
+.fb-note .fb-t { font-weight: 600; font-size: 14px; line-height: 1.45; }
+.fb-note .fb-b { font-size: 13px; margin-top: 2px; line-height: 1.5; }
+.fb-note .fb-r { font-size: 12px; color: #9A8240; margin-top: 4px; }

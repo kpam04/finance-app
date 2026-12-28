@@ -46,7 +46,8 @@ async function geminiJSON({ prompt, imageDataUrl, config = geminiConfig(), fetch
       signal: ctrl.signal,
     });
   } catch (e) {
-    throw new AiError('UNAVAILABLE', e && e.name === 'AbortError' ? 'Gemini ตอบช้าเกินไป' : 'ติดต่อ Gemini ไม่ได้');
+    const slow = e && e.name === 'AbortError';
+    throw new AiError('UNAVAILABLE', slow ? 'Gemini ตอบช้าเกินไป' : 'ติดต่อ Gemini ไม่ได้', slow ? 'timeout' : 'network');
   } finally {
     clearTimeout(timer);
   }
@@ -58,7 +59,7 @@ async function geminiJSON({ prompt, imageDataUrl, config = geminiConfig(), fetch
     if (res.status === 429) throw new AiError('BUSY', 'Gemini ถูกใช้งานหนาแน่นหรือโควต้าเต็ม');
     // 400/404 อื่น ๆ มักเป็นการตั้งค่า (ชื่อรุ่นไม่มี/พารามิเตอร์ไม่รองรับ) บันทึกเหตุผลสั้น ๆ จาก Google (ไม่มีเนื้อหาของผู้ใช้) ให้ผู้ดูแลแก้
     if (res.status === 400 || res.status === 404) console.error('[gemini]', res.status, String(info).slice(0, 200));
-    throw new AiError('UNAVAILABLE', `Gemini ตอบผิดพลาด (${res.status})`);
+    throw new AiError('UNAVAILABLE', `Gemini ตอบผิดพลาด (${res.status})`, `http_${res.status}`);
   }
 
   let data;

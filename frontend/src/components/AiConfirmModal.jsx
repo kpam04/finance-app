@@ -5,6 +5,16 @@ import UnusualHint, { useUnusual, resetTypical } from './UnusualHint.jsx';
 import { IconBot, IconSpark, IconCheckCircle } from './PlanIcons.jsx';
 import GoalFundPicker, { guessGoal } from './GoalFundPicker.jsx';
 
+// หัวข้อกล่องแจ้ง เมื่อร่างรายการมาจากการแยกแบบกฎ (ไม่ได้ใช้ผลของ AI)
+const FB_SLOW = ['timeout', 'busy', 'rate', 'unavailable', 'error'];
+function fallbackTitle(code) {
+  if (FB_SLOW.includes(code)) return 'ตอนนี้ AI ตอบช้า ระบบแยกรายการให้แบบอัตโนมัติแทน';
+  if (code === 'cancel') return 'ยกเลิกการรอ AI แล้ว ระบบแยกรายการให้แบบอัตโนมัติแทน';
+  if (code === 'quota') return 'ใช้ AI ครบโควตาวันนี้แล้ว ระบบแยกรายการให้แบบอัตโนมัติแทน';
+  if (code === 'empty') return 'AI ไม่พบรายการ ระบบลองแยกให้แบบอัตโนมัติแทน';
+  return 'ระบบแยกรายการให้แบบอัตโนมัติ (ไม่ได้ใช้ AI)';
+}
+
 const overlay = {
   position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000,
   display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
@@ -108,8 +118,13 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
         {isReceipt && <ReceiptPanel receipt={draft.receipt} image={draft.receipt_image} flags={ai ? ai.flags : {}} clientMs={ai ? ai.client_ms : undefined} engine={ai ? ai.engine : undefined} attempts={ai ? ai.attempts : undefined} />}
 
         {draft.fallback_reason && (
-          <div data-fallback className="alert" style={{ marginBottom: 14 }}>
-            ใช้การแยกแบบกฎแทน AI: {draft.fallback_reason} กรุณาตรวจสอบรายการก่อนบันทึก
+          <div data-fallback className="fb-note">
+            <svg className="fb-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v5" /><path d="M12 16.5h.01" /></svg>
+            <div>
+              <div className="fb-t">{fallbackTitle(draft.fallback_code)}</div>
+              <div className="fb-b">การแยกแบบอัตโนมัติอาจอ่านยอดเงิน หมวด หรือวันที่ผิดได้ กรุณาตรวจก่อนกดยืนยัน</div>
+              <div className="fb-r">สาเหตุ: {draft.fallback_reason}</div>
+            </div>
           </div>
         )}
 

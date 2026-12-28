@@ -274,7 +274,9 @@ router.post('/advice', perMinute, async (req, res) => {
     } catch (e) {
       const code = e instanceof AiError ? e.code : 'UNAVAILABLE';
       if (code === 'AUTH') console.error('[ai] บริการ AI ปฏิเสธคีย์ ตรวจ AI_API_KEY');
-      await logEvent({ user: req.userId, kind: 'plan-advice', inputSource: 'plan', model: cfg.model, ok: false, errorCode: code, latencyMs: Date.now() - started });
+      const detail = (e && e.detail) || '';
+      console.error('[ai/plan-advice] AI ล้มเหลว', code, detail, `${Date.now() - started}ms`);
+      await logEvent({ user: req.userId, kind: 'plan-advice', inputSource: 'plan', model: cfg.model, ok: false, errorCode: code, errorDetail: detail, latencyMs: Date.now() - started });
       const map = {
         BUSY: [503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY'],
         BAD_OUTPUT: [503, 'AI ตอบคำแนะนำที่ผ่านการตรวจไม่ได้ ลองใหม่อีกครั้ง (ยังดูคำแนะนำจากระบบได้)', 'AI_BAD_OUTPUT'],

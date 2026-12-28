@@ -41,10 +41,10 @@ function summarize(events) {
 
   const errMap = new Map();
   events.filter((e) => AI_KINDS.includes(kindOf(e)) && !e.ok).forEach((e) => {
-    const key = `${kindOf(e)}|${e.errorCode || 'UNKNOWN'}`;
+    const key = `${kindOf(e)}|${e.errorCode || 'UNKNOWN'}|${e.errorDetail || ''}`;
     errMap.set(key, (errMap.get(key) || 0) + 1);
   });
-  const errors = [...errMap].map(([k, count]) => { const [kind, code] = k.split('|'); return { kind, code, count }; }).sort((a, b) => b.count - a.count);
+  const errors = [...errMap].map(([k, count]) => { const [kind, code, detail] = k.split('|'); return { kind, code, detail, count }; }).sort((a, b) => b.count - a.count);
 
   const reasonMap = new Map();
   events.filter((e) => kindOf(e) === 'rules-text').forEach((e) => reasonMap.set(e.fallbackReason || 'error', (reasonMap.get(e.fallbackReason || 'error') || 0) + 1));

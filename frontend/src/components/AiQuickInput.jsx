@@ -204,7 +204,7 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
   }, [scanState]);
 
   // ร่างจากกฎ (ใช้เมื่อไม่ได้เปิด AI หรือ AI ใช้ไม่ได้) reason = เหตุผลที่ไม่ได้ใช้ AI (แสดงในการ์ดยืนยัน)
-  const rulesDraft = (req, reason) => {
+  const rulesDraft = (req, reason, code = '') => {
     const draft = parseNaturalLanguage(req.parseText, catsRef.current);
     if (!draft) return null;
     if (req.source === 'voice') {
@@ -213,12 +213,13 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
       draft.source = 'voice';
     }
     if (reason) draft.fallback_reason = reason;
+    if (code) draft.fallback_code = code; // ใช้เลือกหัวข้อกล่องแจ้งในการ์ดยืนยัน
     return draft;
   };
 
   // code = รหัสเหตุผลสำหรับสถิติ (consent_off / quota / timeout ...) timeoutRef = รหัสอ้างอิงคำขอ AI ที่รอเกินเวลา/ผู้ใช้ยกเลิก
   const openRules = (req, reason, code = 'unavailable', timeoutRef = '') => {
-    const draft = rulesDraft(req, reason);
+    const draft = rulesDraft(req, reason, code);
     if (!draft) {
       setMsg(req.source === 'voice' ? SPEECH_MESSAGES['no-speech'] : 'ไม่พบข้อความ กรุณาพิมพ์ใหม่');
       return;

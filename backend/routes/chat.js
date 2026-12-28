@@ -76,6 +76,7 @@ router.post('/', perMinute, async (req, res) => {
     let model = '';
     let aiOk = null;
     let errorCode = '';
+    let errorDetail = '';
     let notice = ''; // quota | busy
 
     if (!spec) {
@@ -101,6 +102,7 @@ router.post('/', perMinute, async (req, res) => {
           } catch (e) {
             aiOk = false;
             errorCode = e instanceof AiError ? e.code : 'UNAVAILABLE';
+            errorDetail = (e && e.detail) || '';
             notice = 'busy';
           }
         }
@@ -119,7 +121,7 @@ router.post('/', perMinute, async (req, res) => {
     // สถิติ (ไม่เก็บเนื้อหา): ใครเข้าใจคำถาม ประเภทคำถาม สำเร็จไหม เวลาที่ใช้
     let event = null;
     if (source === 'ai' || aiOk === false || errorCode) {
-      event = await logEvent({ user: req.userId, kind: 'chat', inputSource: 'chat', model, ok: aiOk === true, errorCode, latencyMs: Date.now() - started, intent: spec ? spec.intent : '' });
+      event = await logEvent({ user: req.userId, kind: 'chat', inputSource: 'chat', model, ok: aiOk === true, errorCode, errorDetail, latencyMs: Date.now() - started, intent: spec ? spec.intent : '' });
     } else if (source === 'rules') {
       event = await logEvent({ user: req.userId, kind: 'chat-rules', inputSource: 'chat', ok: true, latencyMs: Date.now() - started, intent: spec.intent });
     }

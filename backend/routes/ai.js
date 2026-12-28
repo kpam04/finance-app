@@ -173,7 +173,9 @@ router.post('/parse-text', perMinute, async (req, res) => {
     } catch (e) {
       const code = e instanceof AiError ? e.code : 'UNAVAILABLE';
       if (code === 'AUTH') console.error('[ai] บริการ AI ปฏิเสธคีย์ ตรวจ AI_API_KEY');
-      await logEvent({ user: req.userId, inputSource, clientRef, model: cfg.model, ok: false, errorCode: code, latencyMs: Date.now() - started });
+      const detail = (e && e.detail) || '';
+      console.error('[ai/parse-text] AI ล้มเหลว', code, detail, `${Date.now() - started}ms`);
+      await logEvent({ user: req.userId, inputSource, clientRef, model: cfg.model, ok: false, errorCode: code, errorDetail: detail, latencyMs: Date.now() - started });
       const map = {
         BUSY: [503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY'],
         BAD_OUTPUT: [503, 'AI ตอบกลับในรูปแบบที่ใช้ไม่ได้', 'AI_BAD_OUTPUT'],
@@ -234,7 +236,9 @@ router.post('/parse-receipt', receiptPerMinute, async (req, res) => {
     } catch (e) {
       const code = e instanceof AiError ? e.code : 'UNAVAILABLE';
       if (code === 'AUTH') console.error('[ai] บริการ AI ปฏิเสธคีย์ ตรวจ AI_API_KEY');
-      await logEvent({ user: req.userId, kind: 'parse-receipt', inputSource: 'image', model: cfg.ocrModel, ok: false, errorCode: code, latencyMs: Date.now() - started, attemptsLog: e.attempts || [], fallbackUsed: (e.attempts || []).length > 1 });
+      const detail = (e && e.detail) || '';
+      console.error('[ai/parse-receipt] AI ล้มเหลว', code, detail, `${Date.now() - started}ms`);
+      await logEvent({ user: req.userId, kind: 'parse-receipt', inputSource: 'image', model: cfg.ocrModel, ok: false, errorCode: code, errorDetail: detail, latencyMs: Date.now() - started, attemptsLog: e.attempts || [], fallbackUsed: (e.attempts || []).length > 1 });
       const map = {
         BUSY: [503, 'ระบบ AI ถูกใช้งานหนาแน่น ลองใหม่อีกสักครู่', 'AI_BUSY'],
         BAD_OUTPUT: [503, 'อ่านใบเสร็จไม่สำเร็จ (ผลที่ได้ใช้ไม่ได้) ลองถ่ายให้ชัดขึ้นหรือกรอกเอง', 'AI_BAD_OUTPUT'],
