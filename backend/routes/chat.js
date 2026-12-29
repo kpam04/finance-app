@@ -79,11 +79,13 @@ router.post('/', perMinute, async (req, res) => {
     let errorDetail = '';
     let notice = ''; // quota | busy
 
-    if (!spec) {
+    const chatAiOn = process.env.CHAT_AI_ENABLED !== 'false'; // ปิด AI เฉพาะแชต (ใช้แค่กฎ) ได้ด้วย CHAT_AI_ENABLED=false
+    if (!spec && !chatAiOn) notice = 'off';
+    if (!spec && chatAiOn) {
       const cfg = aiConfig();
       const user = await User.findById(req.userId).select('policyVersion').lean();
       if (!cfg.configured || !policyAccepted(user)) {
-        notice = 'busy';
+        notice = 'unavailable';
       } else {
         const quota = await checkAndBump(req.userId, new Date(), { field: 'chats', limit: chatDailyLimit() });
         if (!quota.ok) {
@@ -116,7 +118,10 @@ router.post('/', perMinute, async (req, res) => {
     let reply;
     if (spec) reply = await buildAnswer(req.userId, { ...spec, text: safe }, cats);
     else if (notice === 'quota') reply = { text: 'วันนี้ใช้ AI ครบแล้วค่ะ พรุ่งนี้ถามได้ใหม่นะคะ ระหว่างนี้ลองถามคำถามด้านล่างได้เลยค่ะ', answer: { kind: 'text', notice: 'quota' } };
-    else reply = { text: 'ตอนนี้ผู้ช่วยยังไม่เข้าใจคำถามนี้ หรือระบบ AI ไม่ว่างค่ะ ลองถามแบบด้านล่าง หรือพิมพ์ใหม่อีกครั้งนะคะ', answer: { kind: 'text', notice: 'busy' } };
+    // แยกข้อความตามสาเหตุ (BUG-13): ไม่เข้าใจ (ปิด AI ในแชต) / ใช้ AI ไม่ได้ / AI ช้าหรือขัดข้อง
+    else if (notice === 'off') reply = { text: 'ยังไม่เข้าใจคำถามนี้ค่ะ ลองถามแบบด้านล่าง เช่น "งบอาหารเหลือเท่าไหร่" หรือ "เดือนนี้ใช้ค่าอาหารไปเท่าไหร่"', answer: { kind: 'text', notice: 'unknown' } };
+    else if (notice === 'unavailable') reply = { text: 'ยังไม่เข้าใจคำถามนี้ และตอนนี้ยังใช้ AI ช่วยไม่ได้ค่ะ ลองถามแบบด้านล่างได้เลย (ผู้ช่วยตอบคำถามพื้นฐานได้โดยไม่ใช้ AI)', answer: { kind: 'text', notice: 'busy' } };
+    else reply = { text: 'ระบบ AI ตอบช้าหรือขัดข้องชั่วคราวค่ะ ลองใหม่อีกครั้ง หรือถามแบบด้านล่างได้เลย', answer: { kind: 'text', notice: 'busy' } };
     if (spec && spec.term && reply && reply.answer) reply.answer.note = [`"${spec.term}" → ${spec.category} (คำที่คุณเคยแก้ไว้)`, reply.answer.note].filter(Boolean).join(' · ');
     const nextCtx = nextCtxOf(spec);
 

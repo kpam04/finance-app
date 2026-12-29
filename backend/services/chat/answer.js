@@ -173,6 +173,13 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
   if (spec.intent === 'why') return insight.answerWhy(userId, categories, now);
   if (spec.intent === 'reduce') return insight.answerReduce(userId, categories, now);
 
+  if (spec.intent === 'record') {
+    if (!spec.record_text) return { text: 'บอกรายการกับจำนวนเงินมาด้วยนะคะ เช่น "ช่วยจด ค่าน้ำ 20 บาท" แล้วผู้ช่วยจะพาไปหน้าเพิ่มรายการให้ค่ะ', answer: { kind: 'text' } };
+    return {
+      text: 'แชตยังบันทึกรายการให้ไม่ได้ค่ะ กดปุ่มด้านล่าง ระบบจะพาไปหน้าเพิ่มรายการพร้อมข้อความนี้',
+      answer: { kind: 'text', note: 'ตรวจข้อความแล้วกดส่ง ระบบจะแยกรายการให้ตรวจก่อนบันทึก', action: { to: '/transactions', label: 'ไปเพิ่มรายการ', state: { quickText: spec.record_text } } },
+    };
+  }
   if (spec.intent === 'smalltalk') {
     return spec.small === 'thanks'
       ? { text: 'ยินดีค่ะ มีอะไรถามเพิ่มได้ตลอดนะคะ', answer: { kind: 'text' } }

@@ -2,8 +2,11 @@
 //  1) คำตอบของคำถามที่ระบบถามกลับ (เช่น ราคา) 2) กฎจับคำ 3) คำถามต่อเนื่อง — ไม่เข้าใจคืน null (ให้ AI ช่วยต่อ)
 const { understandByRules, understandFollowUp, isFollowUp, clean } = require('./understand');
 const { readPurchase } = require('./afford');
+const { detectRecord } = require('./record');
 
 function understandLocal(text, { cats = [], terms = [], ctx = null, now = Date.now() } = {}) {
+  const rec = detectRecord(text); // คำสั่งบันทึกรายการ: ตอบเองทันที ไม่ส่งให้ AI
+  if (rec) return rec;
   let spec = ctx && ctx.awaiting ? understandFollowUp(text, ctx, cats, now, terms, readPurchase) : null;
   if (!spec) spec = understandByRules(text, cats, now, terms);
   // "แล้วถ้าผ่อนล่ะ" / "ซื้อเงินสดได้ไหม" ต่อจากของชิ้นเดิม: ใช้ราคาเดิม
@@ -17,6 +20,6 @@ function understandLocal(text, { cats = [], terms = [], ctx = null, now = Date.n
 }
 
 // ctx สำหรับคำถามถัดไป (จำไว้ 10 นาทีในข้อความตอบ)
-const nextCtxOf = (spec) => (spec ? { intent: spec.intent, category: spec.category || null, keyword: spec.keyword || null, period: spec.period || 'this_month', purchase: spec.purchase || null, awaiting: ['buy', 'installment_new'].includes(spec.intent) && !(spec.purchase && spec.purchase.price) ? 'price' : null } : null);
+const nextCtxOf = (spec) => (spec && spec.intent !== 'record' ? { intent: spec.intent, category: spec.category || null, keyword: spec.keyword || null, period: spec.period || 'this_month', purchase: spec.purchase || null, awaiting: ['buy', 'installment_new'].includes(spec.intent) && !(spec.purchase && spec.purchase.price) ? 'price' : null } : null);
 
 module.exports = { understandLocal, nextCtxOf };

@@ -156,8 +156,16 @@ function AiTitle() {
   );
 }
 
-export default function AiQuickInput({ categories, onDraftGenerated, speechEngine, aiStatus, onAiStatusChange, onManualAdd, prepareImage = prepareReceiptImage }) {
+export default function AiQuickInput({ categories, onDraftGenerated, speechEngine, aiStatus, onAiStatusChange, onManualAdd, prepareImage = prepareReceiptImage, presetText = null }) {
   const [text, setText] = useState('');
+  const [fromChat, setFromChat] = useState(false); // ข้อความที่ผู้ช่วยแชตส่งมา (คำสั่ง "ช่วยจด ...") รอผู้ใช้ตรวจแล้วกดส่ง
+  const textRef = useRef(null);
+  useEffect(() => {
+    if (!presetText || !presetText.text) return;
+    setText(presetText.text);
+    setFromChat(true);
+    if (textRef.current) textRef.current.focus();
+  }, [presetText]);
   const [msg, setMsg] = useState('');
   const [scanState, setScanState] = useState('idle'); // idle | preparing | reading (สแกนใบเสร็จ: เตรียมรูป -> AI อ่าน)
   const [scanElapsed, setScanElapsed] = useState(0);
@@ -316,6 +324,7 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
   };
 
   const handleText = (e) => {
+    setFromChat(false);
     e.preventDefault();
     if (aiBusy || !text.trim()) return;
     processInput({ raw: text, parseText: text, source: 'typed' });
@@ -454,8 +463,9 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
             placeholder='พิมพ์ หรือกดปุ่ม “พูด” เช่น "เมื่อวาน ค่ากาแฟ 65"'
             aria-label="พิมพ์รายการที่ต้องการบันทึก"
             enterKeyHint="send"
+            ref={textRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { setText(e.target.value); if (!e.target.value) setFromChat(false); }}
             readOnly={listening || aiBusy}
           />
           <button
@@ -560,6 +570,7 @@ export default function AiQuickInput({ categories, onDraftGenerated, speechEngin
         </div>
       )}
 
+      {fromChat && text && !aiBusy && <div data-from-chat style={{ marginTop: 6, fontSize: 12, color: '#5F7359' }}>ข้อความจากผู้ช่วยแชต · ตรวจแล้วกด “ส่ง” หรือ Enter</div>}
       {msg && <div className="alert" data-voice-msg style={{ marginTop: 10 }}>{msg}</div>}
       <div aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>
         {listening ? 'กำลังฟัง' : ''}

@@ -346,7 +346,8 @@ export default function ChatAssistant({ user }) {
   // ปุ่มต่อยอด: ask = ถามต่อในแชต (เช่น "ดูแบบผ่อน") / ไม่งั้นเปิดหน้านั้น (state = เติมค่าในฟอร์มให้ ระบบไม่บันทึกเอง)
   const onAction = (x) => {
     if (x.ask) { send(x.ask); return; }
-    if (window.matchMedia && window.matchMedia('(max-width: 600px)').matches) setOpen(false);
+    // มือถือ หรือปุ่ม "ไปเพิ่มรายการ" (ต้องเห็นช่องเพิ่มรายการ): ปิดหน้าต่างแชต
+    if ((x.state && x.state.quickText) || (window.matchMedia && window.matchMedia('(max-width: 600px)').matches)) setOpen(false);
     navigate(x.to, x.state ? { state: x.state } : undefined);
   };
 

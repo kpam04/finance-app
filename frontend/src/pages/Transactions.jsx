@@ -16,6 +16,7 @@ import GoalFundPicker, { IconGoalSm } from '../components/GoalFundPicker.jsx';
 import SoftSelect from '../components/SoftSelect.jsx';
 import UnusualHint, { useUnusual, resetTypical } from '../components/UnusualHint.jsx';
 import { IconList, IconFilter, IconDownload } from '../components/PlanIcons.jsx';
+import { FutureDateNote, FutureConfirm, daysAhead } from '../components/FutureDate.jsx';
 
 // ไอคอนนำเข้า (ลูกศรขึ้นจากถาด)
 const IconUpload = ({ size = 16 }) => (
@@ -314,6 +315,8 @@ export default function Transactions() {
   const [form, setForm] = useState(emptyForm());
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [origDate, setOrigDate] = useState(null); // วันที่เดิมของรายการที่แก้ไข (ไม่เตือนวันอนาคตถ้าไม่ได้เปลี่ยน)
+  const [futureAsk, setFutureAsk] = useState(false); // กำลังถามยืนยันบันทึกวันที่ในอนาคต
 
   // สถานะการแจ้งเตือนและการบันทึก
   const [showExport, setShowExport] = useState(false); // หน้าต่างส่งออก CSV
@@ -406,6 +409,14 @@ export default function Transactions() {
   const location = useLocation();
   const navigate = useNavigate();
   const wantAdd = !!(location.state && location.state.openAdd);
+  // มาจากแชต ("ช่วยจด ค่าน้ำ 20 บาท" → ปุ่มไปเพิ่มรายการ): ใส่ข้อความในช่องเพิ่มรายการ ผู้ใช้กดส่งเอง
+  const [quickPreset, setQuickPreset] = useState(null);
+  const chatText = location.state && typeof location.state.quickText === 'string' ? location.state.quickText : '';
+  useEffect(() => {
+    if (!chatText) return;
+    setQuickPreset({ text: chatText, at: Date.now() });
+    navigate(location.pathname, { replace: true, state: null });
+  }, [chatText, location.pathname, navigate]);
   useEffect(() => {
     if (!wantAdd) return;
     setEditingId(null);
@@ -438,6 +449,8 @@ export default function Transactions() {
   const closeForm = useCallback(() => {
     setShowForm(false);
     setEditingId(null);
+    setOrigDate(null);
+    setFutureAsk(false);
     setForm(emptyForm());
     setFormError('');
   }, []);
@@ -478,12 +491,18 @@ export default function Transactions() {
     if (formInst === null) setFormInst(bestPlan(formOpenPlans, form.note, form.amount));
   }, [formInstOn, form.note]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const futureCheck = daysAhead(form.transaction_date) > 0 && form.transaction_date !== origDate;
   const submit = async (e) => {
     e.preventDefault();
 
     // กันกรณีที่เบราว์เซอร์ไม่ตรวจช่องบังคับ: ต้องเลือกประเภทก่อนเสมอ
     if (!form.type) {
       setFormError('โปรดระบุประเภท');
+      return;
+    }
+    // วันที่ในอนาคต (และไม่ใช่วันเดิมของรายการที่แก้): ถามยืนยันก่อน 1 ครั้ง
+    if (futureCheck && !futureAsk) {
+      setFutureAsk(true);
       return;
     }
 
@@ -598,6 +617,8 @@ export default function Transactions() {
     if (isSaving(t)) { setSavingEdit(t); return; } // รายการออม/ถอน: แก้ได้แค่จำนวนเงินกับวันที่
     if (isAdjust(t)) { setAdjustEdit(t); return; } // ปรับยอด: แก้ทิศทาง/จำนวน/บันทึก
     setEditingId(t.transaction_id);
+    setOrigDate(t.transaction_date);
+    setFutureAsk(false);
 
     setForm({
       type: t.type,
@@ -772,6 +793,7 @@ export default function Transactions() {
           aiStatus={aiStatus}
           onAiStatusChange={setAiStatus}
           onManualAdd={openAdd}
+          presetText={quickPreset}
         />
       </div>
 
@@ -1227,14 +1249,16 @@ export default function Transactions() {
                   <input
                     type="date"
                     value={form.transaction_date}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setFutureAsk(false);
                       setForm({
                         ...form,
                         transaction_date: e.target.value,
-                      })
-                    }
+                      });
+                    }}
                     required
                   />
+                  {futureCheck && <FutureDateNote date={form.transaction_date} onToday={() => { setFutureAsk(false); setForm((f) => ({ ...f, transaction_date: today() })); }} />}
                 </div>
 
               </div>
@@ -1282,6 +1306,9 @@ export default function Transactions() {
               )}
 
               {/* ปุ่มยกเลิกและบันทึก */}
+              {futureAsk && futureCheck ? (
+                <FutureConfirm date={form.transaction_date} busy={busy} onBack={() => setFutureAsk(false)} />
+              ) : (
               <div className="transaction-form-actions">
 
                 <button
@@ -1306,6 +1333,7 @@ export default function Transactions() {
                 </button>
 
               </div>
+              )}
 
             </form>
 

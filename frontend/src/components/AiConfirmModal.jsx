@@ -4,6 +4,7 @@ import ReceiptPanel from './ReceiptPanel.jsx';
 import UnusualHint, { useUnusual, resetTypical } from './UnusualHint.jsx';
 import { IconBot, IconSpark, IconCheckCircle } from './PlanIcons.jsx';
 import GoalFundPicker, { guessGoal } from './GoalFundPicker.jsx';
+import { FutureDateNote, FutureConfirm, daysAhead, todayIso } from './FutureDate.jsx';
 
 // หัวข้อกล่องแจ้ง เมื่อร่างรายการมาจากการแยกแบบกฎ (ไม่ได้ใช้ผลของ AI)
 const FB_SLOW = ['timeout', 'busy', 'rate', 'unavailable', 'error'];
@@ -110,13 +111,15 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [futureAsk, setFutureAsk] = useState(false); // กำลังถามยืนยันบันทึกวันที่ในอนาคต
   // ผูกกับรายการผ่อน: '' = ไม่ใช่งวดผ่อน / plan_id = จ่ายงวดถัดไปของแผนนั้น (ระบบเลือกแผนที่ชื่อหรือยอดตรงให้ก่อน)
   const instText = `${draft.note || ''} ${draft.raw_text || ''}`;
   const instOn = !!installmentPlans && (draft.type || 'expense') === 'expense' && !draft.receipt && looksInstallment(instText);
   const openPlans = (installmentPlans || []).filter((p) => p.next_due);
   const [instPlan, setInstPlan] = useState(() => (instOn ? bestPlan(openPlans, instText, draft.amount) : ''));
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const set = (k) => (e) => { if (k === 'transaction_date') setFutureAsk(false); setForm({ ...form, [k]: e.target.value }); };
+  const future = daysAhead(form.transaction_date) > 0;
 
   // ข้อมูลจาก AI: ความมั่นใจ ลำดับในชุด (กรณีข้อความเดียวมีหลายรายการ) และฟิลด์ที่ AI ไม่แน่ใจ (ธงหายเมื่อผู้ใช้แก้ฟิลด์นั้นแล้ว)
   const ai = draft.ai || null;
@@ -145,6 +148,7 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
     const amount = parseFloat(form.amount);
     if (!form.category_id) return setError('กรุณาเลือกหมวดหมู่');
     if (!(amount > 0)) return setError('กรุณากรอกจำนวนเงินให้ถูกต้อง');
+    if (future && !futureAsk) return setFutureAsk(true); // วันที่ในอนาคต: ถามยืนยันก่อน 1 ครั้ง
 
     setBusy(true);
     const chosen = instOn && form.type === 'expense' && instPlan ? openPlans.find((p) => p.plan_id === instPlan) : null;
@@ -271,6 +275,7 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
               <label style={label}>วันที่</label>
               <input style={flagDate ? { ...field, ...warnRing } : field} type="date" value={form.transaction_date} onChange={set('transaction_date')} required />
               {flagDate && <div data-flag-date style={hint}>{ai.flags.date_conflict ? (ai.flags.date_from_rules ? 'AI อ่านวันที่ไม่ตรงกับที่พบในใบเสร็จ ระบบใช้วันที่ในใบเสร็จให้ ตรวจอีกครั้ง' : 'วันที่ที่ AI อ่าน ไม่ตรงกับวันที่ที่พบในใบเสร็จ ตรวจอีกครั้ง') : isReceipt ? 'AI ไม่พบวันที่ในใบเสร็จ ใช้วันนี้ให้' : 'AI ไม่พบวันที่ในข้อความ ใช้วันนี้ให้'}</div>}
+              <FutureDateNote date={form.transaction_date} onToday={() => { setFutureAsk(false); setForm((f) => ({ ...f, transaction_date: todayIso() })); }} />
             </div>
           </div>
 
@@ -293,6 +298,9 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
 
           {error && <div className="alert" style={{ marginBottom: 12 }}>{error}</div>}
 
+          {future && futureAsk ? (
+            <FutureConfirm date={form.transaction_date} busy={busy} onBack={() => setFutureAsk(false)} />
+          ) : (
           <div style={{ display: 'flex', gap: 10 }}>
             <button type="button" className="btn btn-light" data-cancel onClick={onClose} disabled={busy}>{total > 1 ? 'ยกเลิกทั้งหมด' : 'ยกเลิก'}</button>
             {total > 1 && onSkip && <button type="button" className="btn btn-light" data-skip onClick={onSkip} disabled={busy}>ข้ามรายการนี้</button>}
@@ -300,6 +308,7 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
               {busy ? 'กำลังบันทึก...' : <><IconCheckCircle size={16} /> ยืนยันบันทึก</>}
             </button>
           </div>
+          )}
         </form>
       </div>
     </div>

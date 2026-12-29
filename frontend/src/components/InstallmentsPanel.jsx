@@ -523,7 +523,7 @@ export default function InstallmentsPanel({ inst, view, categories, onCategoryCr
                               <span className="in-grp-bill" key={b.key} data-inst-bill>
                                 <span className={`in-chipd ${tag.cls}`}>บิล {thaiDay(b.due_date)} · {tag.text}</span>
                                 <button type="button" className={`in-paybtn${b.days <= 0 ? ' solid' : ''}`} data-inst-pay onClick={() => setPayBill(b)}>
-                                  {b.items.length > 1 ? 'จ่ายทั้งบิล' : 'จ่ายแล้ว'} {baht(b.total)}
+                                  {b.items.length > 1 ? 'บันทึกจ่ายทั้งบิล' : 'บันทึกการจ่าย'} {baht(b.total)}
                                 </button>
                               </span>
                             );
