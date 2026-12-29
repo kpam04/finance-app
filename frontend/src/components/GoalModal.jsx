@@ -5,7 +5,7 @@ import { api } from '../api.js';
 //  - เพิ่มใหม่: ชื่อ ยอดเป้าหมาย ยอดที่ออมไว้แล้ว (ยอดตั้งต้น) วันที่อยากถึง
 //  - แก้ไข: "ออมไว้แล้ว" ล็อกเป็นยอดปัจจุบัน กรอก "ออมเพิ่ม" แล้วบันทึก ยอดปัจจุบันบวกให้ + เก็บเป็นประวัติการออม
 //           กรอกผิด: ลบรายการในประวัติ ยอดปัจจุบันลดลงตาม
-//  - reopen: ย้ายเป้าที่สำเร็จแล้วกลับไปกำลังออม (กรณีกรอกยอดผิด) แก้ยอดที่ออมแล้วตรงๆ ให้น้อยกว่ายอดเป้าหมาย
+//  (ย้ายเป้าที่สำเร็จแล้วกลับไปกำลังออม: กดยืนยันในหน้าวางแผน ไม่ผ่านป๊อปอัปนี้ — ยอดคงเดิม)
 // onSaved(goal, data): data.just_completed = ยอดออมถึงเป้า ระบบย้ายไป "สำเร็จแล้ว" ให้ (data.achievement)
 const css = `
 .gm-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.45); }
@@ -35,9 +35,9 @@ const tomorrow = () => {
 const IconLock = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
 );
-export default function GoalModal({ goal, draft = null, reopen = false, onClose, onSaved }) {
+export default function GoalModal({ goal, draft = null, onClose, onSaved }) {
   const editing = !!goal;
-  const depositMode = editing && !reopen; // แก้ไขเป้าที่กำลังออม: ล็อกยอดที่ออมแล้ว + ออมเพิ่ม
+  const depositMode = editing; // แก้ไขเป้าที่กำลังออม: ล็อกยอดที่ออมแล้ว + ออมเพิ่ม
   const [name, setName] = useState(editing ? goal.name : (draft && draft.name) || ''); // draft = ค่าที่ผู้ช่วยแชตเติมให้
   const [target, setTarget] = useState(editing ? String(goal.target_amount) : draft && draft.target ? String(draft.target) : '');
   const [saved, setSaved] = useState(editing ? String(goal.saved_amount) : '');
@@ -75,12 +75,6 @@ export default function GoalModal({ goal, draft = null, reopen = false, onClose,
         const res = await api.createGoal({ name, target_amount: target, saved_amount: saved === '' ? 0 : saved, target_date: date });
         return onSaved(res.data.goal, res.data);
       }
-      if (reopen) {
-        const body = { name, target_amount: target, saved_amount: saved === '' ? 0 : saved, reopen: true };
-        if (date !== goal.target_date) body.target_date = date;
-        const res = await api.updateGoal(goal.goal_id, body);
-        return onSaved(res.data.goal, res.data);
-      }
       // แก้ไข: ส่งเฉพาะช่องที่เปลี่ยน (เป้าที่เลยกำหนดแล้วแก้ช่องอื่นได้โดยไม่ต้องเลื่อนวันที่) แล้วค่อยบันทึกยอดออมเพิ่ม
       const body = {};
       if (name !== goal.name) body.name = name;
@@ -105,8 +99,7 @@ export default function GoalModal({ goal, draft = null, reopen = false, onClose,
     <div className="gm-overlay" data-goal-modal onClick={close}>
       <style>{css}</style>
       <form className="gm-box" role="dialog" aria-modal="true" aria-labelledby="gm-title" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h3 id="gm-title">{reopen ? 'ย้ายกลับไปกำลังออม' : editing ? 'แก้ไขเป้าหมาย' : 'เพิ่มเป้าหมายการออม'}</h3>
-        {reopen && <p className="gm-note" data-gm-reopen-note>แก้ “ออมไว้แล้ว” ให้เป็นยอดที่ถูกต้อง (ต้องน้อยกว่ายอดเป้าหมาย) แล้วกดบันทึก เป้าหมายจะกลับไปอยู่ใน “กำลังออม” ส่วนที่ลดลงจะคืนเข้าเงินคงเหลือ (บันทึกเป็นรายการถอนในหน้ารายการ)</p>}
+        <h3 id="gm-title">{editing ? 'แก้ไขเป้าหมาย' : 'เพิ่มเป้าหมายการออม'}</h3>
         {error && <p className="gm-error" data-form-error role="alert">{error}</p>}
         <label className="gm-field">
           <span>ชื่อเป้าหมาย</span>

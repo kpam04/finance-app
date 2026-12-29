@@ -74,7 +74,7 @@ function achievementOut(g) {
 
 // ย้ายเป้าที่ยอดออมถึงเป้าแล้ว (แต่ยังไม่ถูกปิด เช่น ข้อมูลก่อนมีระบบนี้) ไปเป็น "สำเร็จแล้ว" ใช้วันที่แก้ไขล่าสุดเป็นวันที่สำเร็จ
 async function autoComplete(goals) {
-  const pending = goals.filter((g) => !isDone(g) && reachedTarget(g));
+  const pending = goals.filter((g) => !isDone(g) && !g.reopened && reachedTarget(g)); // reopened = ผู้ใช้ย้ายกลับเอง ไม่ปิดซ้ำ
   for (const g of pending) {
     g.completed_at = g.updatedAt || new Date();
     await Goal.updateOne({ _id: g._id, completed_at: null }, { $set: { completed_at: g.completed_at } });
@@ -98,7 +98,12 @@ async function loadPlan(userId, monthParam) {
   // เป้าหมายการออมเป็นเรื่องระยะยาว ไม่ผูกกับเดือนที่ดู: ประเมิน ณ ปัจจุบันเสมอ (ดูเดือนที่ผ่านมาก็เห็นสถานะปัจจุบันของเป้าหมาย)
   // ส่วนข้อเท็จจริง/คำแนะนำของเดือนที่ผ่านมาไม่พูดถึงเป้าหมาย (ตัวเลขฐานเป็นของเดือนนั้น)
   let goalEvals;
-  if (analysis.is_current) goalEvals = active.map((g) => goalOut(g, analysis, todayIso));
+  if (analysis.is_current) {
+    goalEvals = active.map((g) => goalOut(g, analysis, todayIso));
+    // ยอดที่จะคืนเข้าเงินคงเหลือถ้าลบเป้า (= ออม − ถอน จากรายการจริง ไม่รวมยอดตั้งต้นตอนสร้างเป้า) ใช้แสดงในกล่องยืนยันการลบ
+    const nets = await Promise.all(active.map((g) => goalSaving.netSaved(userId, g._id)));
+    goalEvals.forEach((e, i) => { e.returnable = Math.max(0, nets[i]); });
+  }
   else if (active.length === 0) goalEvals = [];
   else goalEvals = (await loadPlan(userId)).goalEvals;
   // รายการผ่อน (ภาระต่อเดือน / รายการที่ใกล้ผ่อนจบ) เป็นเรื่องของตอนนี้ ใช้เฉพาะเดือนปัจจุบัน
@@ -413,38 +418,30 @@ router.put('/goals/:id', async (req, res) => {
     const set = {};
     if (b.name !== undefined) { const r = cleanGoalName(b.name); if (r.error) return fail(res, 400, r.error); set.name = r.value; }
     if (b.target_amount !== undefined) { const r = parseAmount(b.target_amount, 'ยอดเป้าหมาย'); if (r.error) return fail(res, 400, r.error); set.target_amount = r.value; }
-    const reopen = b.reopen === true; // ย้ายเป้าที่สำเร็จแล้วกลับไปกำลังออม (กรณีกรอกยอดผิด)
-    // ยอดที่ออมแล้วล็อกไว้: เพิ่มผ่าน "ออมเพิ่ม" (POST /goals/:id/deposits) แก้ตรงได้เฉพาะตอนย้ายเป้าที่สำเร็จแล้วกลับ
-    if (b.saved_amount !== undefined && reopen && isDone(goal)) { const r = parseSaved(b.saved_amount); if (r.error) return fail(res, 400, r.error); set.saved_amount = r.value; }
+    const reopen = b.reopen === true; // ย้ายเป้าที่สำเร็จแล้วกลับไปกำลังออม: ยอดออม/ยอดเป้าหมายคงเดิม (ไม่ต้องแก้อะไร)
+    // ยอดที่ออมแล้วแก้ตรงไม่ได้ทุกกรณี (รวมตอนย้ายกลับ — เดิมแก้ได้แล้วระบบสร้างรายการถอนให้เบื้องหลัง ผู้ใช้งง 29 ธ.ค. เลิกแล้ว)
+    //  เพิ่ม = "ออมเพิ่ม" / เอาเงินออกหรือยอดผิด = "ถอน" หรือแก้/ลบรายการออมในหน้ารายการ (เงินคืนเข้าเงินคงเหลือเอง)
     if (b.target_date !== undefined) { const r = parseTargetDate(b.target_date, todayIso); if (r.error) return fail(res, 400, r.error); set.target_date = toDate(r.value); }
     if (isDone(goal) && !reopen) return fail(res, 400, 'เป้าหมายนี้สำเร็จแล้ว ถ้าจะแก้ไข ให้ย้ายกลับไปกำลังออมก่อน');
     if (!isDone(goal) && Object.keys(set).length === 0) return fail(res, 400, 'ไม่มีข้อมูลที่จะแก้ไข');
     const next = { ...goal, ...set };
-    if (reopen && isDone(goal)) {
-      if (reachedTarget(next)) return fail(res, 400, 'ยอดที่ออมแล้วยังเท่ากับหรือมากกว่ายอดเป้าหมาย แก้ยอดที่ออมแล้วให้น้อยกว่าเป้าหมายก่อนย้ายกลับ');
+    const reopening = reopen && isDone(goal);
+    if (reopening) {
       if ((await Goal.countDocuments({ user: req.userId, completed_at: null })) >= MAX_GOALS) return fail(res, 400, `มีเป้าหมายที่กำลังออมครบ ${MAX_GOALS} เป้าแล้ว ย้ายกลับไม่ได้`);
       set.completed_at = null;
+      set.reopened = reachedTarget(next); // ยอดยังครบเป้า: อยู่กำลังออมที่ 100% จนกว่าจะออมเพิ่มหรือกด "ย้ายไปสำเร็จแล้ว"
     }
-    // ยอดออมถึงเป้าแล้ว → ปิดเป้าเป็น "สำเร็จแล้ว" อัตโนมัติ
-    const justCompleted = !isDone(goal) && reachedTarget(next);
+    // ยอดออมถึงเป้าแล้ว → ปิดเป้าเป็น "สำเร็จแล้ว" อัตโนมัติ (ยกเว้นเป้าที่ผู้ใช้ย้ายกลับมาเอง)
+    const justCompleted = !reopening && !isDone(goal) && !goal.reopened && reachedTarget(next);
     if (justCompleted) set.completed_at = new Date();
+    if (!reopening && goal.reopened && !reachedTarget(next)) set.reopened = false; // เพิ่มยอดเป้าหมายแล้ว → กลับเป็นเป้าปกติ
     await Goal.updateOne({ _id: goal._id }, { $set: set });
-    // ลดยอดที่ออมแล้วตอนย้ายกลับ: ส่วนที่ลดคืนเข้าเงินคงเหลือ (สร้างรายการถอนให้เห็นในหน้ารายการ)
-    let refunded = 0;
-    if (reopen && isDone(goal) && set.saved_amount !== undefined) {
-      try {
-        ({ refunded } = await goalSaving.refundOnReopen(req.userId, goal, set.saved_amount));
-      } catch (e) {
-        console.error('[plan/goals/reopen-refund]', e.message);
-      }
-    }
     if (justCompleted) {
       const fresh = await Goal.findById(goal._id).lean();
       return res.json({ success: true, message: 'ออมครบตามเป้าหมายแล้ว', data: { goal: null, just_completed: true, achievement: achievementOut(fresh) } });
     }
     const { goalEvals } = await loadPlan(req.userId);
-    const reopenMsg = refunded > 0 ? `ย้ายกลับไปกำลังออมแล้ว เงิน ฿${refunded.toLocaleString('th-TH', { maximumFractionDigits: 2 })} กลับไปที่เงินคงเหลือ` : 'ย้ายกลับไปกำลังออมแล้ว';
-    res.json({ success: true, message: reopen ? reopenMsg : 'บันทึกการแก้ไขแล้ว', data: { goal: goalEvals.find((g) => g.goal_id === String(goal._id)) || null, refunded } });
+    res.json({ success: true, message: reopen ? 'ย้ายกลับไปกำลังออมแล้ว' : 'บันทึกการแก้ไขแล้ว', data: { goal: goalEvals.find((g) => g.goal_id === String(goal._id)) || null } });
   } catch (e) {
     console.error('[plan/goals/update]', e.message);
     fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');
@@ -489,6 +486,23 @@ router.post('/goals/:id/deposits', async (req, res) => {
 });
 
 // คืนเงินที่เหลือของเป้าที่สำเร็จแล้วเข้าเงินคงเหลือ
+// ย้ายเป้าที่ยอดครบแล้วไป "สำเร็จแล้ว" (ปุ่มบนการ์ดของเป้าที่ย้ายกลับมาทั้งที่ยอดยังครบ)
+router.post('/goals/:id/complete', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'ไม่พบเป้าหมาย');
+    const goal = await Goal.findOne({ _id: req.params.id, user: req.userId }).lean();
+    if (!goal) return fail(res, 404, 'ไม่พบเป้าหมาย');
+    if (isDone(goal)) return fail(res, 400, 'เป้าหมายนี้สำเร็จแล้ว');
+    if (!reachedTarget(goal)) return fail(res, 400, 'ยอดที่ออมยังไม่ถึงเป้าหมาย');
+    await Goal.updateOne({ _id: goal._id, completed_at: null }, { $set: { completed_at: new Date(), reopened: false } });
+    const fresh = await Goal.findById(goal._id).lean();
+    res.json({ success: true, message: 'ย้ายไปสำเร็จแล้ว', data: { goal: null, just_completed: true, achievement: achievementOut(fresh) } });
+  } catch (e) {
+    console.error('[plan/goals/complete]', e.message);
+    fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');
+  }
+});
+
 router.post('/goals/:id/return', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'ไม่พบเป้าหมาย');

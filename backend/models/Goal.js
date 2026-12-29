@@ -8,6 +8,7 @@ const schema = new mongoose.Schema({
   saved_amount:  { type: Number, default: 0, min: 0 },
   target_date:   { type: Date, required: true },
   completed_at:  { type: Date, default: null }, // วันที่ออมครบ (null = กำลังออม) ระบบใส่ให้อัตโนมัติเมื่อยอดออมแล้วถึงเป้า
+  reopened:      { type: Boolean, default: false }, // ผู้ใช้ย้ายกลับมากำลังออมทั้งที่ยอดยังครบเป้า: ไม่ปิดเป็นสำเร็จเองจนกว่าจะออมเพิ่มหรือกด "ย้ายไปสำเร็จแล้ว"
 }, { timestamps: true });
 
 schema.index({ user: 1, createdAt: 1 });

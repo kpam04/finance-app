@@ -41,8 +41,11 @@ async function applyDelta(goal, delta) {
   const fixed = Math.max(0, round2(fresh.saved_amount));
   const set = {};
   if (fixed !== fresh.saved_amount) set.saved_amount = fixed;
-  const justCompleted = !isDone(fresh) && fixed >= Number(fresh.target_amount);
+  // เป้าที่ย้ายกลับมาทั้งที่ยอดครบ (reopened): ปิดเองเฉพาะตอนออมเพิ่ม (delta > 0) / ยอดต่ำกว่าเป้าเมื่อไรก็กลับเป็นเป้าปกติ
+  const reached = fixed >= Number(fresh.target_amount);
+  const justCompleted = !isDone(fresh) && reached && (!fresh.reopened || delta > 0);
   if (justCompleted) set.completed_at = new Date();
+  if (fresh.reopened && (justCompleted || !reached)) set.reopened = false;
   if (Object.keys(set).length) {
     await Goal.updateOne({ _id: goal._id }, { $set: set });
     Object.assign(fresh, set);
@@ -121,20 +124,6 @@ async function deleteSaving(userId, t) {
   return applyDelta(goal, delta);
 }
 
-// ย้ายเป้าที่สำเร็จแล้วกลับ + ลดยอดที่ออมแล้ว: ส่วนที่ลดคืนเข้าเงินคงเหลือด้วยรายการ "ถอน"
-//  คืนได้ไม่เกินยอดที่ออมผ่านรายการจริง (ยอดตั้งต้นตอนสร้างเป้าไม่ได้หักจากเงินคงเหลือ จึงแค่ลดตัวเลข)
-//  saved_amount ถูกตั้งค่าใหม่โดยตรงแล้วที่ route จึงไม่ปรับ saved_amount ซ้ำที่นี่ — คืน { refunded, transaction }
-const REOPEN_REASON = 'แก้ยอดที่ออมแล้วตอนย้ายเป้ากลับ';
-async function refundOnReopen(userId, goal, newSaved) {
-  const decrease = round2(Number(goal.saved_amount) - Number(newSaved));
-  if (!(decrease > 0)) return { refunded: 0, transaction: null };
-  const viaTx = Math.max(0, await netSaved(userId, goal._id));
-  const refunded = round2(Math.min(decrease, viaTx));
-  if (!(refunded > 0)) return { refunded: 0, transaction: null };
-  const t = await Transaction.create({ user: userId, type: 'withdraw', amount: refunded, date: todayTH(), goal: goal._id, goal_name: goal.name, reason: REOPEN_REASON });
-  return { refunded, transaction: t };
-}
-
 // ยอดสุทธิที่ออมผ่านรายการ (ออม - ถอน) ไม่รวมยอดตั้งต้นตอนสร้างเป้า
 async function netSaved(userId, goalId) {
   const rows = await Transaction.find({ user: userId, goal: goalId, type: { $in: SAVING_TYPES } }).select('type amount').lean();
@@ -205,4 +194,4 @@ async function returnRemaining(userId, goalId) {
   return { transaction: t, returned: remaining };
 }
 
-module.exports = { refundOnReopen, returnRemaining, isReturn, usedByGoal, usableGoals, goalFund, SavingError, SAVING_TYPES, REASON_MAX, addSaving, withdraw, editSaving, deleteSaving, deleteGoal, netSaved, cleanReason, todayTH };
+module.exports = { returnRemaining, isReturn, usedByGoal, usableGoals, goalFund, SavingError, SAVING_TYPES, REASON_MAX, addSaving, withdraw, editSaving, deleteSaving, deleteGoal, netSaved, cleanReason, todayTH };

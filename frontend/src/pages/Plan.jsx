@@ -204,6 +204,15 @@ const css = `
 .pl-cele-amt { margin: 6px 0; font-size: 26px; font-weight: 700; color: #8A6A1F; }
 .pl-cele-ok { margin-top: 14px; padding: 9px 26px; border: none; border-radius: 999px; background: #7E9677; font: inherit; font-weight: 700; color: #fff; cursor: pointer; }
 .pl-cele-ok:hover { background: #6B8364; }
+.pl-rq { width: 100%; max-width: 400px; box-sizing: border-box; padding: 20px 22px; border-radius: 16px; background: #fff; box-shadow: 0 18px 44px rgba(60,50,40,0.22); }
+.pl-rq h3 { margin: 0 0 6px; font-size: 17px; }
+.pl-rq p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.55; color: #6B6258; }
+.pl-rq .pl-rq-sub { margin-top: 8px; font-size: 12.5px; }
+.pl-rq-row { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px dashed #EEE7DC; font-size: 14px; }
+.pl-rq-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.pl-goal-done { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; padding: 7px 12px; border: 1px solid #CFE3D2; border-radius: 9px; background: #F1F8F2; font: inherit; font-size: 13px; font-weight: 600; color: #2F6B3B; cursor: pointer; }
+.pl-goal-done:hover { background: #E4F2E6; }
+.pl-goal-hint { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #8A8177; }
 .pl-cele-undo { margin-top: 10px; padding: 2px; border: none; background: none; font: inherit; font-size: 12px; color: #8A8177; text-decoration: underline; cursor: pointer; }
 .pl-inst-sum { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; }
 .pl-inst-sum div { display: flex; justify-content: space-between; gap: 10px; }
@@ -246,7 +255,11 @@ const css = `
 .pl-goal-more { margin-top: 4px; font-size: 12.5px; color: #6b7280; }
 .pl-goal-more summary { cursor: pointer; }
 .pl-goal-more p { margin: 4px 0 0; line-height: 1.6; }
-.pl-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 13px; }
+.pl-confirm { margin-top: 12px; padding: 12px 14px; border: 1px solid #EAE3D7; border-radius: 10px; background: #FAF7F1; font-size: 13px; }
+.pl-confirm.danger { border-color: #F3D9D9; background: #FDF3F3; }
+.pl-confirm-t { display: block; font-size: 14px; font-weight: 700; color: #3F3A34; }
+.pl-confirm-d { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: #8A8177; }
+.pl-confirm-a { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .pl-empty { margin: 8px 0 0; font-size: 13px; color: #6b7280; line-height: 1.6; }
 /* ===== ภาพรวม: การ์ดสรุป 4 ใบ ===== */
 .pl-hero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -539,6 +552,14 @@ function goalStatus(g) {
 }
 
 // ระยะเวลาแบบอ่านง่าย: 28 วันขึ้นไป = เดือน / 14 วันขึ้นไป = สัปดาห์ / น้อยกว่านั้น = วัน
+// ข้อความในกล่องยืนยันลบเป้าที่กำลังออม: บอกยอดที่จะคืนจริง (returnable = ออม − ถอน ไม่รวมยอดตั้งต้น)
+function delNote(g) {
+  const saved = Number(g.saved_amount) || 0;
+  if (saved <= 0) return '';
+  if (typeof g.returnable !== 'number') return 'ยอดที่กดออมไว้จะกลับไปที่เงินคงเหลือ';
+  if (g.returnable > 0) return `${baht(g.returnable)} ที่กดออมไว้จะกลับไปที่เงินคงเหลือ`;
+  return 'ไม่มีเงินคืน เพราะยอดออมเป็นยอดตั้งต้นที่ไม่ได้หักจากเงินคงเหลือ';
+}
 function spanText(days) {
   const d = Math.abs(days);
   if (d >= 28) return `${Math.max(1, Math.round(d / 30.4375))} เดือน`;
@@ -774,7 +795,8 @@ export default function Plan() {
   const [aiElapsed, setAiElapsed] = useState(0);
   const [aiMsg, setAiMsg] = useState('');
   const [aiDropped, setAiDropped] = useState(0);
-  const [goalModal, setGoalModal] = useState(null); // null | { goal, reopen } (goal = null เพิ่มใหม่ / reopen = ย้ายเป้าที่สำเร็จแล้วกลับ)
+  const [goalModal, setGoalModal] = useState(null); // null | { goal, draft } (goal = null เพิ่มใหม่)
+  const [reopenAsk, setReopenAsk] = useState(null); // เป้าที่สำเร็จแล้วที่กำลังถามยืนยัน "ย้ายกลับไปกำลังออม"
   const [confirmDel, setConfirmDel] = useState(null);
   const [withdrawGoal, setWithdrawGoal] = useState(null); // เป้าที่กำลังถอนออก
   const [goalView, setGoalView] = useState('active'); // แท็บเป้าหมายออม: 'active' กำลังออม / 'done' สำเร็จแล้ว
@@ -959,6 +981,28 @@ export default function Plan() {
       setAiMsg('');
     } catch (e) {
       setAiMsg(e.message || 'ลบไม่สำเร็จ');
+    }
+  };
+  // ย้ายเป้าที่สำเร็จแล้วกลับไปกำลังออม: ยอดออม/ยอดเป้าหมายคงเดิม
+  const reopenGoal = async (g) => {
+    try {
+      await api.updateGoal(g.goal_id, { reopen: true });
+      setReopenAsk(null);
+      await load();
+      setGoalView('active');
+    } catch (e) {
+      setReopenAsk(null);
+      setError(e.message || 'ย้ายกลับไม่สำเร็จ');
+    }
+  };
+  // ยอดครบเป้าแล้ว (เป้าที่ย้ายกลับมา) → ย้ายไปสำเร็จแล้ว
+  const completeGoal = async (g) => {
+    try {
+      await api.completeGoal(g.goal_id);
+      await load();
+      setGoalView('done');
+    } catch (e) {
+      setError(e.message || 'ย้ายไปสำเร็จแล้วไม่สำเร็จ');
     }
   };
   const delGoal = async (id) => {
@@ -1630,7 +1674,7 @@ export default function Plan() {
                           <button type="button" className="pl-ach-more" aria-label={`ตัวเลือกของ ${a.name}`} aria-expanded={achMenu === a.goal_id} data-ach-more onClick={() => setAchMenu(achMenu === a.goal_id ? null : a.goal_id)}>⋯</button>
                           {achMenu === a.goal_id && (
                             <div className="pl-ach-menu" role="menu">
-                              <button type="button" role="menuitem" data-ach-reopen onClick={() => { setAchMenu(null); setGoalModal({ goal: a, reopen: true }); }}>ย้ายกลับไปกำลังออม</button>
+                              <button type="button" role="menuitem" data-ach-reopen onClick={() => { setAchMenu(null); setReopenAsk(a); }}>ย้ายกลับไปกำลังออม</button>
                               <button type="button" role="menuitem" className="danger" data-ach-del onClick={() => { setAchMenu(null); setConfirmDel(a.goal_id); }}>ลบออกจากประวัติ</button>
                             </div>
                           )}
@@ -1675,16 +1719,22 @@ export default function Plan() {
                         )}
                         {confirmReturn === a.goal_id && (
                           <div className="pl-confirm" data-ach-return-confirm>
-                            <span>ย้าย {baht(a.remaining_amount)} กลับเข้าเงินคงเหลือ?<small style={{ display: 'block', color: '#8A8177' }}>ไม่นับเป็นรายรับ ยกเลิกได้ด้วยการลบรายการในหน้ารายการ</small></span>
-                            <button type="button" className="btn btn-sm" data-ach-return-yes onClick={() => returnRemaining(a.goal_id)}>ย้ายกลับ</button>
-                            <button type="button" className="btn btn-sm btn-light" onClick={() => setConfirmReturn(null)}>ยกเลิก</button>
+                            <b className="pl-confirm-t">ย้าย {baht(a.remaining_amount)} กลับเข้าเงินคงเหลือ?</b>
+                            <p className="pl-confirm-d">ไม่นับเป็นรายรับ ยกเลิกได้ด้วยการลบรายการในหน้ารายการ</p>
+                            <div className="pl-confirm-a">
+                              <button type="button" className="btn btn-sm btn-light" onClick={() => setConfirmReturn(null)}>ยกเลิก</button>
+                              <button type="button" className="btn btn-sm" data-ach-return-yes onClick={() => returnRemaining(a.goal_id)}>ย้ายกลับ</button>
+                            </div>
                           </div>
                         )}
                         {confirmDel === a.goal_id && (
-                          <div className="pl-confirm" data-goal-confirm>
-                            <span>ลบออกจากประวัติ?<small style={{ display: 'block', color: '#8A8177' }}>รายการออมยังอยู่ในหน้ารายการ เงินไม่กลับมา</small></span>
-                            <button type="button" className="btn btn-sm btn-danger" data-goal-del-yes onClick={() => delGoal(a.goal_id)}>ลบ</button>
-                            <button type="button" className="btn btn-sm btn-light" data-goal-del-no onClick={() => setConfirmDel(null)}>ยกเลิก</button>
+                          <div className="pl-confirm danger" data-goal-confirm>
+                            <b className="pl-confirm-t">ลบ “{a.name}” ออกจากประวัติ?</b>
+                            <p className="pl-confirm-d">รายการออมยังอยู่ในหน้ารายการ เงินไม่กลับมา</p>
+                            <div className="pl-confirm-a">
+                              <button type="button" className="btn btn-sm btn-light" data-goal-del-no onClick={() => setConfirmDel(null)}>ยกเลิก</button>
+                              <button type="button" className="btn btn-sm btn-danger" data-goal-del-yes onClick={() => delGoal(a.goal_id)}>ลบออกจากประวัติ</button>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1726,6 +1776,12 @@ export default function Plan() {
                       {g.status !== 'reached' && hasNum(g.required_monthly) && <div><dt>ต้องออมเดือนละ</dt><dd>{baht(g.required_monthly)}</dd></div>}
                       {g.status !== 'reached' && hasNum(g.capacity_monthly) && <div><dt>เงินเหลือเฉลี่ยเดือนละ</dt><dd>{baht(g.capacity_monthly)}</dd></div>}
                     </dl>
+                    {g.status === 'reached' && (
+                      <>
+                        <button type="button" className="pl-goal-done" data-goal-complete onClick={() => completeGoal(g)}><IconTrophy size={15} />ย้ายไปสำเร็จแล้ว</button>
+                        <p className="pl-goal-hint">ยอดครบเป้าแล้ว ถอนออก เพิ่มยอดเป้าหมาย (แก้ไข) หรือออมเพิ่มต่อได้</p>
+                      </>
+                    )}
                     {more && (
                       <details className="pl-goal-more" data-goal-more>
                         <summary>รายละเอียด</summary>
@@ -1733,10 +1789,13 @@ export default function Plan() {
                       </details>
                     )}
                     {confirmDel === g.goal_id && (
-                      <div className="pl-confirm" data-goal-confirm>
-                        <span>ลบเป้าหมายนี้?{Number(g.saved_amount) > 0 && <small style={{ display: 'block', color: '#8A8177' }}>ยอดที่กดออมไว้จะกลับไปที่เงินคงเหลือ</small>}</span>
-                        <button type="button" className="btn btn-sm btn-danger" data-goal-del-yes onClick={() => delGoal(g.goal_id)}>ลบ</button>
-                        <button type="button" className="btn btn-sm btn-light" data-goal-del-no onClick={() => setConfirmDel(null)}>ยกเลิก</button>
+                      <div className="pl-confirm danger" data-goal-confirm>
+                        <b className="pl-confirm-t">ลบเป้าหมาย “{g.name}”?</b>
+                        {delNote(g) && <p className="pl-confirm-d" data-goal-del-note>{delNote(g)}</p>}
+                        <div className="pl-confirm-a">
+                          <button type="button" className="btn btn-sm btn-light" data-goal-del-no onClick={() => setConfirmDel(null)}>ยกเลิก</button>
+                          <button type="button" className="btn btn-sm btn-danger" data-goal-del-yes onClick={() => delGoal(g.goal_id)}>ลบเป้าหมาย</button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1767,16 +1826,28 @@ export default function Plan() {
         <GoalModal
           goal={goalModal.goal}
           draft={goalModal.draft || null}
-          reopen={!!goalModal.reopen}
           onClose={() => setGoalModal(null)}
           onSaved={async (goal, res) => {
-            const wasReopen = !!goalModal.reopen;
             setGoalModal(null);
             await load();
             if (res && res.just_completed && res.achievement) setCelebrate(res.achievement);
-            if (wasReopen) setGoalView('active');
           }}
         />
+      )}
+      {reopenAsk && (
+        <div className="pl-cele-bg" data-reopen-ask onClick={() => setReopenAsk(null)}>
+          <div className="pl-rq" role="dialog" aria-modal="true" aria-labelledby="pl-rq-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="pl-rq-title">ย้าย “{reopenAsk.name}” กลับไปกำลังออม?</h3>
+            <p>ยอดออมและยอดเป้าหมายคงเดิม ไม่มีเงินเข้าหรือออก</p>
+            <div className="pl-rq-row"><span>ออมแล้ว</span><b>{baht(reopenAsk.saved_amount)}</b></div>
+            <div className="pl-rq-row"><span>เป้าหมาย</span><b>{baht(reopenAsk.target_amount)}</b></div>
+            <p className="pl-rq-sub">หลังย้ายกลับ: ถอนเงินออก เพิ่มยอดเป้าหมาย หรือออมต่อได้ตามปกติ</p>
+            <div className="pl-rq-act">
+              <button type="button" className="btn btn-light" data-reopen-no onClick={() => setReopenAsk(null)}>ยกเลิก</button>
+              <button type="button" className="btn" data-reopen-yes autoFocus onClick={() => reopenGoal(reopenAsk)}>ย้ายกลับ</button>
+            </div>
+          </div>
+        </div>
       )}
       {withdrawGoal && (
         <WithdrawModal
@@ -1796,7 +1867,7 @@ export default function Plan() {
             <p>ย้ายไปที่ “สำเร็จแล้ว” ให้แล้ว</p>
             <button type="button" className="pl-cele-ok" data-celebrate-ok autoFocus onClick={() => { setCelebrate(null); setGoalView('done'); }}>เยี่ยม!</button>
             <div>
-              <button type="button" className="pl-cele-undo" data-celebrate-undo onClick={() => { const a = celebrate; setCelebrate(null); setGoalModal({ goal: a, reopen: true }); }}>กรอกยอดผิด ยังไม่ครบ (ย้ายกลับ)</button>
+              <button type="button" className="pl-cele-undo" data-celebrate-undo onClick={() => { const a = celebrate; setCelebrate(null); setReopenAsk(a); }}>กรอกยอดผิด ยังไม่ครบ (ย้ายกลับ)</button>
             </div>
           </div>
         </div>
