@@ -32,8 +32,73 @@ const confTone = (c) => (c >= 0.8 ? { bg: '#ecfdf5', fg: '#065f46', label: 'ม�
 const warnRing = { boxShadow: '0 0 0 2px #fbbf24', borderRadius: 8 };
 const hint = { fontSize: 12, color: '#b45309', marginTop: 4 };
 
+// รายการที่พิมพ์เองแต่เป็นค่าผ่อน ("ผ่อนมือถือ 2,500" / "งวด 3 ทีวี"): ชวนผูกกับระบบรายการผ่อน
+//  มีแผนผ่อนอยู่แล้ว = เลือกแผน → บันทึกเป็น "จ่ายแล้ว" ของงวดถัดไป (หลังบ้านสร้างรายการรายจ่ายให้ ผูกกับแผน ไม่นับเป็นผิดปกติ)
+//  ยังไม่มี = ปุ่มสร้างรายการผ่อน (หน้าต่างเดิม เติมชื่อ/ยอดต่องวด/วันครบกำหนดให้) ไม่บังคับ
+export const looksInstallment = (text) => /ผ่อน(?!คลาย|ปรน|ผัน|ลม|หนัก)|งวด(?:ที่)?\s*\d/.test(String(text || ''));
+export const instName = (note) => String(note || '').replace(/ผ่อน(?:ชำระ)?|งวด(?:ที่)?\s*\d+(?:\s*\/\s*\d+)?|ค่า/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+const normTh = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
+export function bestPlan(plans, note, amount) {
+  const n = normTh(note);
+  const score = (p) => (n && normTh(p.name) && n.includes(normTh(p.name)) ? 2 : 0) + (p.next_due && Math.abs(Number(p.next_due.amount) - Number(amount)) < 1 ? 1 : 0);
+  const ranked = plans.map((p) => ({ p, s: score(p) })).sort((a, b) => b.s - a.s);
+  return ranked.length && ranked[0].s > 0 ? ranked[0].p.plan_id : '';
+}
+const ICAL = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>;
+const ilCss = `
+.il-box { margin: 0 0 14px; padding: 12px 14px; border: 1px solid #E3DBEF; background: #FAF8FD; border-radius: 12px; }
+.il-t { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14px; color: #4A3F68; }
+.il-d { font-size: 12.5px; color: #6B6258; margin: 4px 0 10px; line-height: 1.5; }
+.il-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; margin-bottom: 7px; border: 1px solid #EAE3F3; border-radius: 10px; background: #fff; font: inherit; font-size: 13.5px; text-align: left; color: #3F3A34; cursor: pointer; }
+.il-opt.on { border-color: #B9A9D9; box-shadow: 0 0 0 2px #EDE6F8; }
+.il-rd { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1.6px solid #B5ABC8; display: inline-flex; align-items: center; justify-content: center; }
+.il-opt.on .il-rd::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #6B5E8A; }
+.il-opt small { display: block; color: #9a9184; font-size: 12px; }
+.il-opt .r { margin-left: auto; font-size: 12px; font-weight: 600; color: #6B5E8A; white-space: nowrap; }
+.il-new { display: block; width: 100%; padding: 9px 12px; border: 1px solid #D8CDEB; border-radius: 9px; background: #fff; font: inherit; font-size: 14px; color: #5B4E80; cursor: pointer; }
+.il-new:hover { background: #F6F2FC; }
+.il-n { margin-top: 8px; font-size: 12px; color: #7A7268; text-align: center; }
+.il-w { margin-top: 6px; font-size: 12px; color: #92400e; }
+`;
+const thD = (iso) => { const [, m, d] = String(iso || '').split('-').map(Number); return m ? `${d} ${['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'][m - 1]}` : ''; };
+const bahtS = (n) => `฿${Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 })}`;
+
+// กล่อง "นี่คืองวดผ่อนใช่ไหม?" ใช้ทั้งการ์ดยืนยัน (พิมพ์/พูด) และฟอร์มกรอกเอง
+//  plans = แผนที่ยังมีงวดค้าง / value = plan_id ที่เลือก ('' = ไม่ใช่งวดผ่อน) / onCreate = เปิดหน้าต่างสร้างรายการผ่อน (ไม่มี = ไม่แสดงปุ่ม)
+export function InstallmentLinkBox({ plans, amount, value, onChange, onCreate, busy = false }) {
+  return (
+    <div className="il-box" data-inst-link>
+      <style>{ilCss}</style>
+      {plans.length > 0 ? (
+        <>
+          <div className="il-t">{ICAL}นี่คืองวดผ่อนใช่ไหม?</div>
+          <div className="il-d">เลือกรายการผ่อน ระบบจะบันทึกเป็น “จ่ายแล้ว” ของงวดถัดไป ยอดผ่อนคงเหลือลดลง และไม่นับเป็นการใช้จ่ายผิดปกติ (หมวดใช้ตามรายการผ่อน)</div>
+          {plans.slice(0, 4).map((p) => (
+            <button type="button" key={p.plan_id} className={`il-opt${value === p.plan_id ? ' on' : ''}`} data-inst-plan={p.plan_id} onClick={() => onChange(p.plan_id)}>
+              <span className="il-rd" />
+              <span>{p.name} · {p.channel_label}<small>งวด {p.next_due.n}/{p.months} · ครบกำหนด {thD(p.next_due.due_date)}</small></span>
+              <span className="r">{bahtS(p.next_due.amount)}</span>
+            </button>
+          ))}
+          <button type="button" className={`il-opt${!value ? ' on' : ''}`} data-inst-plan="" onClick={() => onChange('')}>
+            <span className="il-rd" /><span>ไม่ใช่งวดผ่อน<small>บันทึกเป็นรายจ่ายธรรมดา</small></span>
+          </button>
+          {value && (() => { const p = plans.find((x) => x.plan_id === value); return p && Number(amount) > 0 && Math.abs(Number(p.next_due.amount) - Number(amount)) >= 1 ? <div className="il-w">ยอดที่กรอก ({bahtS(amount)}) ไม่เท่ายอดงวดตามตาราง ({bahtS(p.next_due.amount)}) — ส่วนต่างจะไปปรับที่งวดท้าย ๆ</div> : null; })()}
+        </>
+      ) : (
+        <>
+          <div className="il-t">{ICAL}นี่คือค่าผ่อนใช่ไหม?</div>
+          <div className="il-d">ยังไม่มีรายการผ่อนในระบบ — ให้ระบบช่วยจำงวด บอกยอดคงเหลือ และเตือนก่อนครบกำหนดไหม</div>
+          {onCreate && <button type="button" className="il-new" data-inst-new disabled={busy} onClick={onCreate}>＋ สร้างรายการผ่อน (นับรายการนี้เป็นงวดที่จ่ายแล้ว)</button>}
+          <div className="il-n">ไม่ใช่ / ไม่ต้องการ — บันทึกเป็นรายจ่ายธรรมดาได้เลย</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // AI วิเคราะห์ข้อความก่อนเปิดการ์ดนี้แล้ว (ถ้า AI ใช้ไม่ได้ ร่างมาจากกฎพร้อมเหตุผล fallback_reason) การ์ดนี้จึงไม่มีปุ่มเรียก AI ซ้ำ
-export default function AiConfirmModal({ draft, categories, onConfirm, onClose, onSkip, onCategoryCreated, usableGoals = [] }) {
+export default function AiConfirmModal({ draft, categories, onConfirm, onClose, onSkip, onCategoryCreated, usableGoals = [], installmentPlans = null, onCreateInstallment = null }) {
   const [form, setForm] = useState({
     type: draft.type || 'expense',
     category_id: draft.category_id || '',
@@ -45,6 +110,11 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // ผูกกับรายการผ่อน: '' = ไม่ใช่งวดผ่อน / plan_id = จ่ายงวดถัดไปของแผนนั้น (ระบบเลือกแผนที่ชื่อหรือยอดตรงให้ก่อน)
+  const instText = `${draft.note || ''} ${draft.raw_text || ''}`;
+  const instOn = !!installmentPlans && (draft.type || 'expense') === 'expense' && !draft.receipt && looksInstallment(instText);
+  const openPlans = (installmentPlans || []).filter((p) => p.next_due);
+  const [instPlan, setInstPlan] = useState(() => (instOn ? bestPlan(openPlans, instText, draft.amount) : ''));
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -77,8 +147,10 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
     if (!(amount > 0)) return setError('กรุณากรอกจำนวนเงินให้ถูกต้อง');
 
     setBusy(true);
+    const chosen = instOn && form.type === 'expense' && instPlan ? openPlans.find((p) => p.plan_id === instPlan) : null;
     try {
       await onConfirm({
+        ...(chosen ? { installment: { plan_id: chosen.plan_id, n: chosen.next_due.n, name: chosen.name } } : {}),
         type: form.type,
         category_id: form.category_id,
         amount,
@@ -206,6 +278,14 @@ export default function AiConfirmModal({ draft, categories, onConfirm, onClose, 
             <label style={label}>บันทึกช่วยจำ</label>
             <input style={field} value={form.note} onChange={set('note')} placeholder="ไม่บังคับ" />
           </div>
+
+          {instOn && form.type === 'expense' && (
+            <InstallmentLinkBox plans={openPlans} amount={form.amount} value={instPlan} onChange={setInstPlan} busy={busy} onCreate={onCreateInstallment ? () => {
+              const amount = parseFloat(form.amount);
+              if (!(amount > 0)) return setError('กรุณากรอกจำนวนเงินให้ถูกต้อง');
+              onCreateInstallment({ name: instName(form.note) || instName(draft.raw_text), amount, transaction_date: form.transaction_date, category_id: form.category_id, note: form.note.trim() });
+            } : null} />
+          )}
 
           {form.type === 'expense' && usableGoals.length > 0 && (
             <GoalFundPicker goals={usableGoals} value={form.goal_id} amount={form.amount} onChange={(v) => setForm((f) => ({ ...f, goal_id: v }))} />

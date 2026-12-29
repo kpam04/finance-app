@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import AiQuickInput from '../components/AiQuickInput.jsx';
-import AiConfirmModal from '../components/AiConfirmModal.jsx';
+import AiConfirmModal, { looksInstallment, InstallmentLinkBox, bestPlan, instName } from '../components/AiConfirmModal.jsx';
+import InstallmentModal from '../components/InstallmentModal.jsx';
 import { editedFields, statsEventId } from '../utils/aiDrafts.js';
 import { applyTerms } from '../utils/userTerms.js';
 import CategorySelect from '../components/CategorySelect.jsx';
@@ -326,6 +327,14 @@ export default function Transactions() {
     Promise.resolve(api.getUsableGoals()).then((r) => setUsableGoals((r && r.data) || [])).catch(() => {});
   }, []);
   useEffect(() => { refreshGoals(); }, [refreshGoals]);
+  // รายการผ่อนที่กำลังผ่อน (ใช้ชวนผูกงวดผ่อนในการ์ดยืนยัน เมื่อพิมพ์ "ผ่อน…" เอง) — null = ยังไม่โหลด/โหลดไม่ได้ (ไม่แสดงกล่อง)
+  const [instPlans, setInstPlans] = useState(null);
+  const [instCreate, setInstCreate] = useState(null); // { name, amount, transaction_date, category_id, note } เปิดหน้าต่างสร้างรายการผ่อนจากการ์ดยืนยัน
+  const refreshInst = useCallback(() => {
+    if (!api.getInstallments) return;
+    Promise.resolve(api.getInstallments()).then((r) => setInstPlans((r && r.data && r.data.plans) || [])).catch(() => setInstPlans(null));
+  }, []);
+  useEffect(() => { refreshInst(); }, [refreshInst]);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -460,6 +469,15 @@ export default function Transactions() {
   const unusual = useUnusual(form.goal_id ? '' : form.type, form.category_id, form.amount, `${showForm}-${editingId || 'new'}`);
 
   // บันทึกข้อมูลเพิ่มหรือแก้ไขรายการ
+  // ฟอร์มกรอกเอง (เพิ่มใหม่เท่านั้น): บันทึกช่วยจำมีคำว่า ผ่อน/งวด → กล่องเดียวกับการ์ดยืนยัน ให้ผูกกับรายการผ่อน
+  const formInstOn = !editingId && form.type === 'expense' && !form.goal_id && !!instPlans && looksInstallment(form.note);
+  const formOpenPlans = (instPlans || []).filter((p) => p.next_due);
+  const [formInst, setFormInst] = useState(null); // null = ยังไม่ได้เลือก (ระบบเลือกให้ครั้งแรกที่เจอคำว่าผ่อน) / '' = ไม่ใช่งวดผ่อน / plan_id
+  useEffect(() => {
+    if (!formInstOn) { if (formInst !== null) setFormInst(null); return; }
+    if (formInst === null) setFormInst(bestPlan(formOpenPlans, form.note, form.amount));
+  }, [formInstOn, form.note]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const submit = async (e) => {
     e.preventDefault();
 
@@ -481,7 +499,12 @@ export default function Transactions() {
     };
 
     try {
-      if (editingId) {
+      const instChosen = formInstOn && formInst ? formOpenPlans.find((p) => p.plan_id === formInst) : null;
+      if (instChosen) {
+        // เป็นงวดของรายการผ่อน: บันทึกเป็น "จ่ายแล้ว" ของงวดถัดไป (หลังบ้านสร้างรายการรายจ่ายที่ผูกกับแผนให้)
+        await api.payInstallments({ items: [{ plan_id: instChosen.plan_id, n: instChosen.next_due.n, amount: Number(form.amount) }], date: form.transaction_date });
+        refreshInst();
+      } else if (editingId) {
         await api.updateTransaction(editingId, payload);
         setTimeout(loadTerms, 800); // ย้ายหมวดเอง → หลังบ้านอาจจำคำใหม่
       } else {
@@ -538,6 +561,19 @@ export default function Transactions() {
   };
 
   const confirmAiDraft = async (data, meta) => {
+    // ผู้ใช้เลือกว่าเป็นงวดของรายการผ่อน: บันทึกเป็น "จ่ายแล้ว" ของงวดนั้น (หลังบ้านสร้างรายการรายจ่ายที่ผูกกับแผนให้เอง)
+    if (data.installment) {
+      const { plan_id: planId, n } = data.installment;
+      await api.payInstallments({ items: [{ plan_id: planId, n, amount: data.amount }], date: data.transaction_date });
+      const { installment, ...rest } = data;
+      reportAi(aiDraft, 'confirmed', rest);
+      setAiQueue((q) => q.slice(1));
+      setError('');
+      refreshInst();
+      await load();
+      refreshBell();
+      return;
+    }
     const evId = await statsEventId(aiDraft); // ผูกรายการกับบันทึกสถิติ (ใช้นับ "แก้ทีหลัง") ไม่มีก็บันทึกตามปกติ
     const learn = editedFields(aiDraft, data).category; // แก้หมวดเองในการ์ดยืนยัน → ให้หลังบ้านจำคำจากบันทึกช่วยจำ
     const termUsed = aiDraft && aiDraft.term ? (learn ? 'changed' : 'kept') : null; // สถิติ: หมวดที่เลือกจากคำที่ระบบจำได้ ผู้ใช้ใช้ต่อหรือเปลี่ยน
@@ -1223,6 +1259,16 @@ export default function Transactions() {
 
               </div>
 
+              {/* เป็นงวดผ่อนไหม: เฉพาะเพิ่มใหม่ รายจ่าย และบันทึกช่วยจำมีคำว่า ผ่อน/งวด */}
+              {formInstOn && (
+                <InstallmentLinkBox plans={formOpenPlans} amount={form.amount} value={formInst || ''} onChange={setFormInst} busy={busy} onCreate={() => {
+                  const amount = Number(form.amount);
+                  if (!(amount > 0)) { setFormError('กรุณากรอกจำนวนเงินก่อน'); return; }
+                  if (!form.category_id) { setFormError('กรุณาเลือกหมวดหมู่ก่อน'); return; }
+                  setInstCreate({ source: 'form', name: instName(form.note), amount, transaction_date: form.transaction_date, category_id: form.category_id, note: form.note.trim() });
+                }} />
+              )}
+
               {/* จ่ายจากเงินออม: เฉพาะรายจ่าย และมีเป้าที่สำเร็จแล้วที่ยังมีเงินเหลือ */}
               {form.type === 'expense' && (formGoals.length > 0 || form.goal_id) && (
                 <GoalFundPicker goals={formGoals} value={form.goal_id} amount={form.amount} onChange={(v) => setForm((fm) => ({ ...fm, goal_id: v }))} />
@@ -1282,11 +1328,46 @@ export default function Transactions() {
           usableGoals={usableGoals}
           onCategoryCreated={addCat}
           onConfirm={confirmAiDraft}
+          installmentPlans={instPlans}
+          onCreateInstallment={(d) => setInstCreate(d)}
           onSkip={skipAiDraft}
           onClose={closeAiQueue}
           aiStatus={aiStatus}
           onAiStatusChange={setAiStatus}
           onUseAiDrafts={(ds) => setAiQueue((q) => [...ds, ...q.slice(1)])}
+        />
+      )}
+
+      {instCreate && (
+        <InstallmentModal
+          plan={null}
+          draft={{ from_tx: true, name: instCreate.name, per_amount: instCreate.amount, first_month: String(instCreate.transaction_date).slice(0, 7), due_day: Number(String(instCreate.transaction_date).slice(8, 10)) || '', category_id: instCreate.category_id }}
+          categories={activeCats.filter((c) => c.type === 'expense')}
+          history={[]}
+          onCategoryCreated={addCat}
+          onClose={() => setInstCreate(null)}
+          onSaved={async (res) => {
+            // สร้างแผนแล้ว: รายการที่กำลังบันทึก = งวดถัดไปที่ยังไม่จ่าย (งวดก่อนหน้าที่กรอก "จ่ายไปแล้ว" ไม่หักเงินซ้ำ)
+            const d = instCreate;
+            const plan = res && res.plan;
+            setInstCreate(null);
+            try {
+              if (plan && plan.next_due) {
+                await api.payInstallments({ items: [{ plan_id: plan.plan_id, n: plan.next_due.n, amount: d.amount }], date: d.transaction_date });
+                if (d.source === 'form') closeForm(); // มาจากฟอร์มกรอกเอง: ปิดฟอร์ม (รายการถูกบันทึกผ่านรายการผ่อนแล้ว)
+                else {
+                  reportAi(aiDraft, 'confirmed', { type: 'expense', category_id: d.category_id, amount: d.amount, transaction_date: d.transaction_date, note: d.note });
+                  setAiQueue((q) => q.slice(1));
+                }
+              }
+              setError('');
+            } catch (err) {
+              setError(`สร้างรายการผ่อนแล้ว แต่บันทึกงวดนี้ไม่สำเร็จ: ${err.message || ''} ลองกด "จ่ายแล้ว" ในหน้าวางแผน › รายการผ่อน`);
+            }
+            refreshInst();
+            await load();
+            refreshBell();
+          }}
         />
       )}
 

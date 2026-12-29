@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconSprout, IconEdit, IconRepeat, IconWallet, IconTarget, IconBot, IconCheckCircle } from './PlanIcons.jsx';
+import { IconSprout, IconEdit, IconRepeat, IconCard, IconWallet, IconTarget, IconBot, IconCheckCircle } from './PlanIcons.jsx';
 
 // หน้าต่างแนะนำการใช้งาน 7 หน้า: ขึ้นเองครั้งแรกหลังสมัคร (Layout ตัดสินจาก user.guide_seen) และเปิดใหม่ได้จากเมนูโปรไฟล์ › วิธีใช้งาน
 //  onClose(): ปิด (ข้าม / จบ / กดพื้นหลัง) — Layout บันทึกว่าดูแล้ว
@@ -14,6 +14,7 @@ const css = `
 .wg p { max-width: 370px; margin: 0 auto; text-align: center; font-size: 14.5px; line-height: 1.65; color: #5B544B; }
 .wg-ex { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 14px 0 0; }
 .wg-chip { padding: 4px 10px; border-radius: 999px; background: #F3EFE6; color: #6b6358; font-size: 12.5px; }
+.wg-where { margin-top: 8px; }
 .wg-dots { display: flex; justify-content: center; gap: 6px; margin: 18px 0 14px; }
 .wg-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 9px; background: #DED6C8; cursor: pointer; transition: width 0.2s, background 0.2s; }
 .wg-dots button.on { width: 20px; background: #74896F; }
@@ -35,7 +36,9 @@ const css = `
 const pages = (name) => [
   { icon: IconSprout, bg: '#EEF2EA', fg: '#5E7558', title: name ? `ยินดีต้อนรับค่ะคุณ${name}` : 'ยินดีต้อนรับค่ะ', text: 'ระบบช่วยจดรายรับรายจ่าย ดูว่าเงินไปไหน และวางแผนออมจากข้อมูลของคุณเอง ใช้เวลาอ่านไม่ถึง 1 นาที' },
   { icon: IconEdit, bg: '#F6EFE3', fg: '#A87A3E', title: 'บันทึกรายการ', text: 'กรอกเองก็ได้ หรือพิมพ์ประโยคสั้น ๆ ให้ระบบแยกจำนวนเงินและหมวดให้ สแกนรูปใบเสร็จ หรือนำเข้าไฟล์ที่เคยจดไว้', ex: ['“ข้าวมันไก่ 50”', 'สแกนใบเสร็จ', 'Excel / CSV / Google Sheets'] },
-  { icon: IconRepeat, bg: '#EEF1F6', fg: '#5F7590', title: 'รายการประจำและผ่อน', text: 'ค่าที่จ่ายทุกเดือน เช่น ค่าหอ ค่าเน็ต ตั้งครั้งเดียวระบบบันทึกให้เอง ของที่ผ่อนอยู่บอกได้ว่าเหลือกี่งวด และเตือนก่อนครบกำหนด', ex: ['ค่าหอ ทุกวันที่ 1', 'ผ่อนมือถือ 10 งวด'] },
+  // แยกรายการประจำกับผ่อน (ทำงานต่างกัน: ประจำบันทึกให้เอง / ผ่อนกด "จ่ายแล้ว" ทุกงวด) + บอกตำแหน่งเมนู (where)
+  { icon: IconRepeat, bg: '#EEF1F6', fg: '#5F7590', title: 'รายการประจำ', text: 'ค่าที่จ่ายเท่าเดิมทุกรอบ เช่น ค่าหอ ค่าเน็ต ค่าแอปรายเดือน ตั้งครั้งเดียว ระบบบันทึกเป็นรายจ่ายให้เองทุกรอบ', ex: ['ค่าหอ ทุกวันที่ 1', 'ค่าเน็ต ทุกวันที่ 5'], where: 'อยู่ที่: เมนู › รายการประจำ' },
+  { icon: IconCard, bg: '#F3EEF7', fg: '#6B5E8A', title: 'รายการผ่อน', text: 'ของที่ผ่อนจ่ายเป็นงวด ระบบบอกว่าเหลือกี่งวด ยอดคงเหลือเท่าไหร่ และเตือนก่อนครบกำหนด จ่ายงวดแล้วกด “จ่ายแล้ว” หรือพิมพ์ “ผ่อนมือถือ 2,500” ระบบจะถามให้ผูกกับรายการผ่อน', ex: ['ผ่อนมือถือ 10 งวด', 'SPayLater / บัตรเครดิต'], where: 'อยู่ที่: เมนู › วางแผน › รายการผ่อน' },
   { icon: IconWallet, bg: '#F6EFE3', fg: '#A87A3E', title: 'งบประมาณ', text: 'ตั้งวงเงินแต่ละหมวด ระบบบอกว่าเหลือใช้ได้เท่าไหร่ และเตือนที่กระดิ่งก่อนใช้เกิน', ex: ['อาหาร เดือนละ ฿4,000'] },
   { icon: IconTarget, bg: '#EEF2EA', fg: '#5E7558', title: 'วางแผนและเป้าหมายออม', text: 'ดูพฤติกรรมการใช้จ่าย รายการที่ต่างจากปกติ และคำแนะนำประจำเดือน พร้อมตั้งเป้าออม ระบบบอกว่าต้องเก็บเดือนละเท่าไหร่', ex: ['กองทุนฉุกเฉิน', 'ซื้อโน้ตบุ๊ก'] },
   { icon: IconBot, bg: '#EEF1F6', fg: '#5F7590', title: 'ผู้ช่วยการเงิน', text: 'กดปุ่มแชตมุมขวาล่าง ถามเรื่องเงินของคุณได้เลย ระบบตอบจากข้อมูลที่คุณบันทึกไว้', ex: ['เดือนนี้ใช้ค่าอาหารไปเท่าไหร่', 'ซื้อมือถือ 15,000 ได้ไหม'] },
@@ -70,6 +73,7 @@ export default function WelcomeGuide({ name, onClose }) {
         <h2 id="wg-title">{pg.title}</h2>
         <p>{pg.text}</p>
         {pg.ex && <div className="wg-ex">{pg.ex.map((t) => <span className="wg-chip" key={t}>{t}</span>)}</div>}
+        {pg.where && <div className="wg-ex wg-where" data-guide-where><span className="wg-chip">{pg.where}</span></div>}
         <div className="wg-dots">{list.map((p, n) => <button type="button" key={p.title} className={n === i ? 'on' : ''} onClick={() => setI(n)} aria-label={`หน้า ${n + 1}`} />)}</div>
         <div className="wg-btns">
           <button type="button" className={`wg-b${i === 0 ? ' hide' : ''}`} onClick={() => setI(i - 1)} data-guide-back>ย้อนกลับ</button>

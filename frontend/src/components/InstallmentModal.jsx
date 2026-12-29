@@ -142,14 +142,16 @@ export default function InstallmentModal({ plan, draft = null, categories, histo
     first_month: plan.first_month, due_day: String(plan.due_day), prepaid_count: String(plan.schedule.filter((s) => s.prepaid).length),
     equal: plan.equal, amounts: plan.schedule.map((s) => String(s.scheduled)),
   } : {
-    // draft = ค่าที่ผู้ช่วยแชตเติมให้ (ชื่อ ราคา งวด ยอดรวม) ผู้ใช้ตรวจ/แก้แล้วกดบันทึกเอง
-    name: (draft && draft.name) || '', channel: 'spaylater', channel_name: '', category_id: '', price: draft && draft.price ? String(draft.price) : '', down_payment: '', months: draft && draft.months ? String(draft.months) : '',
-    per_amount: '', total_payable: draft && draft.total_payable ? String(draft.total_payable) : '', first_month: nextMonth(), due_day: '', prepaid_count: '0', equal: true, amounts: [],
+    // draft = ค่าที่ผู้ช่วยแชตเติมให้ (ชื่อ ราคา งวด ยอดรวม) หรือจากรายการที่พิมพ์เอง (from_tx: ชื่อ ยอดต่องวด เดือน/วันครบกำหนด หมวด) ผู้ใช้ตรวจ/แก้แล้วกดบันทึกเอง
+    name: (draft && draft.name) || '', channel: 'spaylater', channel_name: '', category_id: (draft && draft.category_id) || '', price: draft && draft.price ? String(draft.price) : '', down_payment: '', months: draft && draft.months ? String(draft.months) : '',
+    per_amount: draft && draft.per_amount ? String(draft.per_amount) : '', total_payable: draft && draft.total_payable ? String(draft.total_payable) : '', first_month: (draft && draft.first_month) || nextMonth(), due_day: draft && draft.due_day ? String(draft.due_day) : '', prepaid_count: '0', equal: true, amounts: [],
   }));
+  const fromTx = !editing && !!(draft && draft.from_tx);
+  const [priceAuto, setPriceAuto] = useState(fromTx); // จากรายการที่พิมพ์เอง: ไม่รู้ราคาเต็ม ใช้ ยอดต่องวด × จำนวนงวด ให้ก่อน (หยุดเมื่อผู้ใช้พิมพ์ราคาเอง)
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [perAuto, setPerAuto] = useState(!editing); // ยอดต่องวดคำนวณให้อัตโนมัติ (หยุดเมื่อผู้ใช้พิมพ์เอง)
-  const [catAuto, setCatAuto] = useState(!editing); // หมวดเลือกให้อัตโนมัติจากชื่อสินค้า (หยุดเมื่อผู้ใช้เลือกเอง)
+  const [perAuto, setPerAuto] = useState(!editing && !fromTx); // ยอดต่องวดคำนวณให้อัตโนมัติ (หยุดเมื่อผู้ใช้พิมพ์เอง) / จากรายการที่พิมพ์เอง = ใช้ยอดที่จ่ายจริง
+  const [catAuto, setCatAuto] = useState(!editing && !(fromTx && draft.category_id)); // หมวดเลือกให้อัตโนมัติจากชื่อสินค้า (หยุดเมื่อผู้ใช้เลือกเอง)
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e && e.target ? e.target.value : e }));
   const months = Math.max(0, Math.min(60, parseInt(f.months, 10) || 0));
 
@@ -166,6 +168,23 @@ export default function InstallmentModal({ plan, draft = null, categories, histo
     const v = months >= 1 && autoBase > 0 ? String(floor2(autoBase / months)) : '';
     setF((s) => (s.per_amount === v ? s : { ...s, per_amount: v }));
   }, [perAuto, f.equal, months, autoBase, locked]);
+
+  // ราคาอัตโนมัติ (เฉพาะสร้างจากรายการที่พิมพ์เอง) = ยอดต่องวด × จำนวนงวด
+  useEffect(() => {
+    if (!priceAuto) return;
+    const v = months >= 1 && num(f.per_amount) > 0 ? String(r2(num(f.per_amount) * months)) : '';
+    setF((s) => (s.price === v ? s : { ...s, price: v }));
+  }, [priceAuto, months, f.per_amount]);
+
+  // จากรายการที่พิมพ์เอง: ผ่อนมาก่อนแล้ว n งวด → เลื่อนเดือนงวดแรกย้อนไป n เดือน ให้รายการนี้ตรงกับงวดที่ n+1 (ผู้ใช้เลือกเดือนเองทีหลังได้)
+  useEffect(() => {
+    if (!fromTx || !draft.first_month) return;
+    const k = Math.max(0, parseInt(f.prepaid_count, 10) || 0);
+    const [y, m] = draft.first_month.split('-').map(Number);
+    const t = y * 12 + (m - 1) - k;
+    const v = `${Math.floor(t / 12)}-${pad((t % 12) + 1)}`;
+    setF((s) => (s.first_month === v ? s : { ...s, first_month: v }));
+  }, [fromTx, f.prepaid_count]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // หมวดอัตโนมัติจากชื่อสินค้า
   useEffect(() => {
@@ -243,6 +262,7 @@ export default function InstallmentModal({ plan, draft = null, categories, histo
       <style>{css}</style>
       <form className="im-box" role="dialog" aria-modal="true" aria-labelledby="im-title" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <h3 id="im-title">{editing ? 'แก้ไขรายการผ่อน' : 'เพิ่มรายการผ่อน'}</h3>
+        {fromTx && <p className="im-note" data-im-from-tx>เติมข้อมูลจากรายการที่กำลังบันทึกให้แล้ว เลือก “ผ่อนกับ” และกรอกจำนวนงวด — บันทึกแล้วรายการนี้จะนับเป็นงวดที่จ่าย ถ้าผ่อนมาก่อนแล้ว ให้กรอก “จ่ายไปแล้ว” เป็นจำนวนงวดก่อนหน้านี้ (ไม่หักเงินย้อนหลัง)</p>}
         {error && <p className="im-error" role="alert" data-im-error>{error}</p>}
         {locked && <p className="im-lock">มีงวดที่จ่ายผ่านแอปแล้ว แก้ได้เฉพาะชื่อ ช่องทาง หมวด และวันครบกำหนด (ยอดและจำนวนงวดล็อกไว้)</p>}
 
@@ -271,7 +291,8 @@ export default function InstallmentModal({ plan, draft = null, categories, histo
           </div>
           <label className="im-field">
             <span>ราคาสินค้า (บาท)</span>
-            <input type="number" inputMode="decimal" min="0.01" step="any" value={f.price} required disabled={locked} placeholder="ราคาเต็มก่อนผ่อน" onChange={set('price')} data-im-price />
+            <input type="number" inputMode="decimal" min="0.01" step="any" value={f.price} required disabled={locked} placeholder="ราคาเต็มก่อนผ่อน" onChange={(e) => { setPriceAuto(false); set('price')(e); }} data-im-price />
+            {fromTx && priceAuto && <small className="im-note" style={{ margin: '2px 0 0' }}>ไม่ทราบราคาเต็ม ใช้ยอดต่องวด × จำนวนงวดให้ก่อน แก้ได้</small>}
           </label>
         </div>
         <div className="im-sec">การผ่อน</div>

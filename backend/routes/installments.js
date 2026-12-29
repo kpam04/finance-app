@@ -57,6 +57,42 @@ async function incomeRef(userId, todayIso) {
   return I.round2(Math.max(n ? sum / n : 0, cur));
 }
 
+// กันยอดซ้ำ: หา "รายการเดิม" ที่ผู้ใช้จดเองไว้แล้ว (ไม่ได้ผูกกับรายการผ่อน) ให้แต่ละงวดในบิล
+//  ยอดเท่างวด (±1 บาท) · วันที่ห่างวันครบกำหนดไม่เกิน MATCH_DAYS · รายจ่ายธรรมดา (ไม่ใช่ประจำ/ยอดรวมเดือน/จ่ายจากเงินออม) ที่ยังไม่ผูก
+//  หลายรายการตรง = เลือกวันที่ใกล้วันครบกำหนดที่สุด / รายการหนึ่งใช้ได้กับงวดเดียว — ระบบเสนอเท่านั้น ผู้ใช้กดยืนยันเองในหน้าต่างจ่าย
+const MATCH_DAYS = 10;
+const isoOfDate = (d) => new Date(d).toISOString().slice(0, 10);
+const daysBetween = (a, b) => Math.abs(Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000));
+async function attachExisting(userId, bills) {
+  const items = bills.flatMap((b) => b.items.map((it) => ({ it, due: b.due_date })));
+  if (!items.length) return bills;
+  const dues = items.map((x) => x.due).sort();
+  const from = new Date(Date.parse(`${dues[0]}T00:00:00Z`) - MATCH_DAYS * 86400000);
+  const to = new Date(Date.parse(`${dues[dues.length - 1]}T00:00:00Z`) + (MATCH_DAYS + 1) * 86400000);
+  const txs = await Transaction.find({ user: userId, type: 'expense', installment: null, recurring: null, month_total: { $ne: true }, date: { $gte: from, $lt: to } })
+    .select('amount date note category goal_used').lean();
+  const cands = txs.filter((t) => !(Number(t.goal_used) > 0));
+  if (!cands.length) return bills;
+  const used = new Set();
+  const catIds = new Set();
+  // งวดที่ครบกำหนดก่อนเลือกก่อน
+  for (const x of [...items].sort((a, b) => a.due.localeCompare(b.due))) {
+    const best = cands
+      .filter((t) => !used.has(String(t._id)) && Math.abs(Number(t.amount) - Number(x.it.amount)) < 1 && daysBetween(isoOfDate(t.date), x.due) <= MATCH_DAYS)
+      .sort((a, b) => daysBetween(isoOfDate(a.date), x.due) - daysBetween(isoOfDate(b.date), x.due))[0];
+    if (!best) continue;
+    used.add(String(best._id));
+    if (best.category) catIds.add(String(best.category));
+    x.it.existing = { transaction_id: String(best._id), amount: best.amount, date: isoOfDate(best.date), note: best.note || '', category_id: best.category ? String(best.category) : '' };
+  }
+  if (catIds.size) {
+    const cats = await Category.find({ _id: { $in: [...catIds] } }).select('name').lean();
+    const names = new Map(cats.map((c) => [String(c._id), c.name]));
+    for (const x of items) if (x.it.existing) x.it.existing.category_name = names.get(x.it.existing.category_id) || '';
+  }
+  return bills;
+}
+
 async function overview(userId) {
   const todayIso = bangkokToday();
   const plans = await loadPlans(userId);
@@ -68,7 +104,7 @@ async function overview(userId) {
   return {
     today: todayIso,
     summary,
-    bills: I.billsOf(plans, todayIso),
+    bills: await attachExisting(userId, I.billsOf(plans, todayIso)).catch((e) => { console.error('[installments/match]', e.message); return I.billsOf(plans, todayIso); }),
     plans: plans.filter((p) => p.status === 'active').map((p) => I.planOut(p, todayIso)),
     done: plans.filter((p) => p.status === 'done').sort((a, b) => new Date(b.closed_at || 0) - new Date(a.closed_at || 0)).map((p) => I.planOut(p, todayIso)),
     channels: I.CHANNELS,
@@ -203,7 +239,8 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-// กด "จ่ายแล้ว": items = [{ plan_id, n, amount }] date = วันที่จ่าย
+// กด "จ่ายแล้ว": items = [{ plan_id, n, amount, use_tx? }] date = วันที่จ่าย
+//  use_tx = ใช้รายการเดิมที่ผู้ใช้จดเองไว้แล้ว (ผูกเข้ากับงวดนั้น ไม่สร้างรายจ่ายใหม่ ยอด/วันที่ตามรายการเดิม) กันยอดซ้ำ
 router.post('/pay', async (req, res) => {
   try {
     const b = req.body || {};
@@ -226,10 +263,16 @@ router.post('/pay', async (req, res) => {
       }
       const item = plan.schedule.find((it) => it.n === raw.n);
       if (!item || item.paid) return fail(res, 400, `งวดที่ ${raw.n} ของ ${plan.name} จ่ายไปแล้ว หรือไม่มีงวดนี้`);
-      const amt = parseAmount(raw.amount, `ยอดของ ${plan.name}`);
+      let useTx = null;
+      if (raw.use_tx !== undefined && raw.use_tx !== null && raw.use_tx !== '') {
+        if (!mongoose.isValidObjectId(raw.use_tx) || work.some((w) => w.useTx && String(w.useTx._id) === String(raw.use_tx))) return fail(res, 400, 'รายการเดิมที่เลือกไม่ถูกต้อง');
+        useTx = await Transaction.findOne({ _id: raw.use_tx, user: req.userId, type: 'expense', installment: null }).lean();
+        if (!useTx) return fail(res, 400, `รายการเดิมของ ${plan.name} ถูกลบหรือผูกกับรายการผ่อนอื่นไปแล้ว ลองเปิดหน้าต่างจ่ายใหม่`);
+      }
+      const amt = useTx ? { value: Number(useTx.amount) } : parseAmount(raw.amount, `ยอดของ ${plan.name}`);
       if (amt.error) return fail(res, 400, amt.error);
       item.paid = true; item.paid_amount = amt.value; // จำลองก่อน เพื่อตรวจว่างวดสุดท้ายจ่ายครบ
-      work.push({ plan, n: raw.n, amount: amt.value });
+      work.push({ plan, n: raw.n, amount: amt.value, useTx });
     }
     for (const plan of plans.values()) {
       const { items, leftover } = I.effectiveSchedule(plan);
@@ -238,7 +281,19 @@ router.post('/pay', async (req, res) => {
 
     const when = new Date(`${date}T00:00:00.000Z`);
     const created = [];
+    let linked = 0;
     for (const w of work) {
+      if (w.useTx) {
+        // ใช้รายการเดิม: ผูกเข้ากับงวด (บันทึกช่วยจำ/หมวด/วันที่ของผู้ใช้คงเดิม) — เงินไม่ถูกหักซ้ำ
+        const ok = await Transaction.updateOne({ _id: w.useTx._id, user: req.userId, installment: null }, { $set: { installment: w.plan._id, installment_n: w.n } });
+        if (!ok.modifiedCount) continue;
+        await Installment.updateOne(
+          { _id: w.plan._id, schedule: { $elemMatch: { n: w.n, paid: false } } },
+          { $set: { 'schedule.$.paid': true, 'schedule.$.paid_amount': w.amount, 'schedule.$.paid_at': new Date(w.useTx.date), 'schedule.$.transaction': w.useTx._id } },
+        );
+        linked += 1;
+        continue;
+      }
       const t = await Transaction.create({
         user: req.userId, category: w.plan.category, type: 'expense', amount: w.amount, date: when,
         note: `ผ่อน ${w.plan.name} งวด ${w.n}/${w.plan.months} (${I.channelLabel(w.plan)})`.slice(0, 200),
@@ -254,9 +309,9 @@ router.post('/pay', async (req, res) => {
       const fresh = await Installment.findById(plan._id).lean();
       if (!I.effectiveSchedule(fresh).items.some(I.isOpenItem)) await Installment.updateOne({ _id: plan._id }, { $set: { status: 'done', closed_at: new Date() } });
     }
-    const cats = new Set(work.map((w) => String(w.plan.category)));
+    const cats = new Set(work.filter((w) => !w.useTx).map((w) => String(w.plan.category)));
     for (const c of cats) await checkBudgetAlert(req.userId, c, when);
-    res.json({ success: true, message: `บันทึกการจ่ายแล้ว ${created.length} รายการ`, data: await overview(req.userId) });
+    res.json({ success: true, message: linked ? `บันทึกการจ่ายแล้ว ${created.length + linked} รายการ (ใช้รายการที่บันทึกไว้แล้ว ${linked} รายการ ไม่หักเงินซ้ำ)` : `บันทึกการจ่ายแล้ว ${created.length} รายการ`, data: await overview(req.userId) });
   } catch (e) {
     console.error('[installments/pay]', e.message);
     fail(res, 500, 'เกิดข้อผิดพลาดของระบบ');
@@ -303,6 +358,7 @@ router.post('/:id/payoff', async (req, res) => {
 
 module.exports = router;
 // ใช้ใน routes/transactions.js: ลบ/แก้ยอดรายการที่มาจากงวดผ่อน → ปรับสถานะงวดให้ตรง
+module.exports.attachExisting = attachExisting; // ใช้ในการทดสอบ
 module.exports.syncFromTransaction = async function syncFromTransaction(t, { deleted = false } = {}) {
   if (!t || !t.installment || !t.installment_n) return;
   // รายจ่ายจากการปิดยอด: ลบ → ทุกงวดที่ปิดไว้กลับเป็นยังไม่จ่าย / แก้ยอด → ยอดที่จ่ายปิดเปลี่ยนตาม

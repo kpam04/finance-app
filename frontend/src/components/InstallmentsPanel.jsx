@@ -123,6 +123,13 @@ const css = `
 .in-payoff:hover { border-color: #9AAB91; background: #F1F3ED; }
 .in-saved { display: block; margin-top: 6px; font-size: 12px; color: #166534; }
 .in-pm-row.off { opacity: 0.5; }
+.in-dup { grid-column: 1 / -1; margin: 2px 0 4px; padding: 10px 12px; border: 1px solid #F1DFA6; border-radius: 10px; background: #FFF8E6; font-size: 12.5px; line-height: 1.5; color: #6B5200; }
+.in-dup b { color: #4A3A00; }
+.in-dup-o { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 7px; padding: 7px 9px; border: 1px solid #EADCB0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; text-align: left; color: #3F3A34; cursor: pointer; }
+.in-dup-o.on { border-color: #C9A94F; box-shadow: 0 0 0 2px #F6EBC8; }
+.in-dup-o small { display: block; font-size: 11.5px; color: #8A8177; }
+.in-dup-rd { width: 15px; height: 15px; flex: none; border-radius: 50%; border: 1.6px solid #C0B28A; display: inline-flex; align-items: center; justify-content: center; }
+.in-dup-o.on .in-dup-rd::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #8F6F00; }
 .in-pm-row .in-pm-name { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; margin: 0; font-size: 13px; }
 .in-pm-row input[type='checkbox'] { width: 16px; height: 16px; margin-top: 2px; accent-color: #7E9677; }
 .in-po-box { display: grid; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #F6F4EE; font-size: 13px; }
@@ -161,6 +168,8 @@ const amtWidth = (v) => ({ '--w': `calc(${Math.min(12, Math.max(6, String(v ?? '
 function PayModal({ bill, onClose, onPaid }) {
   const [amounts, setAmounts] = useState(() => bill.items.map((it) => String(it.amount)));
   const [on, setOn] = useState(() => bill.items.map(() => true));
+  // งวดที่หลังบ้านเจอ "รายการเดิม" ที่จดเองไว้แล้ว (ยอดเท่ากัน วันใกล้กัน): ใช้รายการเดิมเป็นค่าเริ่มต้น กันยอดนับซ้ำ
+  const [useOld, setUseOld] = useState(() => bill.items.map((it) => !!it.existing));
   const [date, setDate] = useState(todayIso());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -169,8 +178,10 @@ function PayModal({ bill, onClose, onPaid }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  const total = amounts.reduce((s, a, i) => s + (on[i] ? Number(a) || 0 : 0), 0);
-  const changed = amounts.some((a, i) => on[i] && Number(a) !== bill.items[i].amount);
+  const amtOf = (i) => (useOld[i] ? Number(bill.items[i].existing.amount) : Number(amounts[i]) || 0);
+  const total = bill.items.reduce((s, _, i) => s + (on[i] ? amtOf(i) : 0), 0);
+  const changed = amounts.some((a, i) => on[i] && !useOld[i] && Number(a) !== bill.items[i].amount);
+  const linkedCount = bill.items.filter((_, i) => on[i] && useOld[i]).length;
   const count = on.filter(Boolean).length;
   const submit = async (e) => {
     e.preventDefault();
@@ -178,7 +189,7 @@ function PayModal({ bill, onClose, onPaid }) {
     setError('');
     setBusy(true);
     try {
-      const items = bill.items.map((it, i) => ({ plan_id: it.plan_id, n: it.n, amount: amounts[i] })).filter((_, i) => on[i]);
+      const items = bill.items.map((it, i) => (useOld[i] ? { plan_id: it.plan_id, n: it.n, use_tx: it.existing.transaction_id } : { plan_id: it.plan_id, n: it.n, amount: amounts[i] })).filter((_, i) => on[i]);
       const res = await api.payInstallments({ date, items });
       onPaid(res.data, res.message);
     } catch (err) {
@@ -201,8 +212,19 @@ function PayModal({ bill, onClose, onPaid }) {
             </label>
             <span className="in-amt" style={amtWidth(amounts[i])}>
               <i aria-hidden="true">฿</i>
-              <input type="number" inputMode="decimal" min="0.01" step="any" required={on[i]} disabled={!on[i]} value={amounts[i]} onChange={(e) => setAmounts((a) => a.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`ยอดที่จ่าย ${it.name}`} data-pay-amount />
+              <input type="number" inputMode="decimal" min="0.01" step="any" required={on[i] && !useOld[i]} disabled={!on[i] || useOld[i]} value={useOld[i] ? String(it.existing.amount) : amounts[i]} onChange={(e) => setAmounts((a) => a.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`ยอดที่จ่าย ${it.name}`} data-pay-amount />
             </span>
+            {it.existing && on[i] && (
+              <div className="in-dup" data-pay-dup>
+                <b>พบรายการที่บันทึกไว้แล้ว</b> — “{it.existing.note || it.existing.category_name || 'ไม่มีบันทึก'}” {baht(it.existing.amount)} · {thaiDate(it.existing.date)}{it.existing.category_name ? ` (หมวด${it.existing.category_name})` : ''}
+                <button type="button" className={`in-dup-o${useOld[i] ? ' on' : ''}`} onClick={() => setUseOld((u) => u.map((x, j) => (j === i ? true : x)))} data-pay-use-old>
+                  <span className="in-dup-rd" /><span>ใช้รายการเดิม<small>ผูกรายการนี้เป็นงวด {it.n} ไม่หักเงินซ้ำ</small></span>
+                </button>
+                <button type="button" className={`in-dup-o${!useOld[i] ? ' on' : ''}`} onClick={() => setUseOld((u) => u.map((x, j) => (j === i ? false : x)))} data-pay-new>
+                  <span className="in-dup-rd" /><span>ไม่ใช่ บันทึกใหม่<small>รายการเดิมเป็นค่าอื่น — สร้างรายจ่ายงวดนี้แยก</small></span>
+                </button>
+              </div>
+            )}
           </div>
         ))}
         <div className="in-pm-total"><span>รวม{multi && count < bill.items.length ? ` (${count} จาก ${bill.items.length} ชิ้น)` : ''}</span><span>{baht(total)}</span></div>
@@ -211,7 +233,7 @@ function PayModal({ bill, onClose, onPaid }) {
           <input type="date" value={date} max={todayIso()} required onChange={(e) => setDate(e.target.value)} data-pay-date />
         </label>
         {changed && <p className="in-pm-note">ยอดที่ต่างจากงวด จะไปปรับที่งวดสุดท้าย (จ่ายเกิน → งวดท้ายลดลง / จ่ายขาด → งวดท้ายเพิ่มขึ้น และอาจมีค่าปรับจากผู้ให้ผ่อน)</p>}
-        <p className="in-pm-note">ระบบจะบันทึกเป็นรายจ่ายแยกตามหมวดของแต่ละชิ้น</p>
+        <p className="in-pm-note">{linkedCount ? `งวดที่ใช้รายการเดิม: ยอดและวันที่ตามรายการเดิม (ไม่หักเงินซ้ำ)${linkedCount < count ? ' · งวดอื่นบันทึกเป็นรายจ่ายใหม่ตามหมวดของแต่ละชิ้น' : ''}` : 'ระบบจะบันทึกเป็นรายจ่ายแยกตามหมวดของแต่ละชิ้น'}</p>
         <div className="in-pm-actions">
           <button type="button" className="btn btn-light" onClick={onClose} disabled={busy}>ยกเลิก</button>
           <button type="submit" className="btn" disabled={busy || count === 0} data-pay-save>{busy ? 'กำลังบันทึก...' : 'บันทึกการจ่าย'}</button>
