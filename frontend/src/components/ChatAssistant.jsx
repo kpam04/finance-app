@@ -75,6 +75,14 @@ const css = `
 .ca-hi { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px dashed #EEE7DC; font-size: 13px; }
 .ca-hi > i { flex: 0 0 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: #D6CFC4; }
 .ca-hi b { font-weight: 600; } .ca-hi small { display: block; font-size: 11.5px; color: #8A8177; }
+.ca-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ca-choices button { padding: 5px 11px; border: 1px solid #DCE5D7; border-radius: 999px; background: #F4F7F1; color: #4F6449; font: inherit; font-size: 12px; cursor: pointer; }
+.ca-choices button:hover:not(:disabled) { background: #E8EEE3; }
+.ca-choices button.none { background: #fff; color: #8A8177; border-color: #E6DFD4; }
+.ca-choices button.on { background: #8FA58A; border-color: #8FA58A; color: #fff; }
+.ca-choices button:disabled:not(.on) { opacity: .45; cursor: default; }
+.ca-learn { margin-top: 8px; padding: 6px 9px; border-radius: 9px; background: #F6F2FA; font-size: 11.5px; color: #6B5E8A; line-height: 1.5; }
+.ca-learn button { margin-left: 4px; padding: 0; border: 0; background: none; font: inherit; color: #8B6FA8; text-decoration: underline; cursor: pointer; }
 .ca-tip { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #FBF4E8; font-size: 12.5px; color: #6B5200; }
 .ca-freq { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #F6F2FA; font-size: 12.5px; line-height: 1.5; }
 .ca-freq b { display: block; font-size: 11px; color: #8B6FA8; }
@@ -354,6 +362,36 @@ export default function ChatAssistant({ user }) {
     }
   };
 
+  // รอบ 3: ผู้ใช้เลือกความหมายของคำถามที่ระบบไม่เข้าใจ → ระบบตอบ + จำไว้ใช้ครั้งหน้า
+  const teach = async (m, intent) => {
+    if (busy) return;
+    setErr('');
+    setBusy(true);
+    const tmpWait = { message_id: localId(), role: 'bot', waiting: true };
+    setMessages((ms) => [...ms.map((x) => (x.message_id === m.message_id ? { ...x, answer: { ...x.answer, chosen: intent } } : x)), tmpWait]);
+    try {
+      const r = await api.teachChat(m.message_id, intent);
+      setMessages((ms) => ms.map((x) => (x.message_id === tmpWait.message_id ? r.data.message : x)));
+      if (r.data.quota_limit !== undefined) setQuota({ left: r.data.quota_left, limit: r.data.quota_limit });
+    } catch (e) {
+      setMessages((ms) => ms.filter((x) => x.message_id !== tmpWait.message_id).map((x) => (x.message_id === m.message_id ? { ...x, answer: { ...x.answer, chosen: null } } : x)));
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // "ไม่ใช่" ใต้คำตอบที่มาจากที่เคยสอน: เลิกจำ แล้วให้เลือกความหมายใหม่
+  const unteach = async (m) => {
+    if (busy) return;
+    setErr('');
+    try {
+      const r = await api.unteachChat(m.message_id);
+      setMessages((ms) => [...ms.map((x) => (x.message_id === m.message_id ? { ...x, answer: { ...x.answer, taught: { ...x.answer.taught, undo: false, undone: true } } } : x)), r.data.message]);
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
   const rate = async (m, value) => {
     const next = m.rating === value ? 0 : value;
     setMessages((ms) => ms.map((x) => (x.message_id === m.message_id ? { ...x, rating: next } : x)));
@@ -404,7 +442,15 @@ export default function ChatAssistant({ user }) {
             ) : (
               <div className={`ca-bot${m.answer && m.answer.notice ? ' notice' : ''}${m.answer && m.answer.level ? ' lv' : ''}`} style={m.answer && m.answer.level ? { '--lv': LV[m.answer.level] } : undefined} key={m.message_id} data-chat-bot={(m.answer && m.answer.kind) || 'text'}>
                 <Answer m={m} onAction={onAction} />
-                {!m.local && !(m.answer && m.answer.notice) && (
+                {m.answer && Array.isArray(m.answer.choices) && (
+                  <div className="ca-choices" data-chat-choices>
+                    {m.answer.choices.map((c) => <button type="button" key={c.intent} className={`${c.intent === 'none' ? 'none' : ''}${m.answer.chosen === c.intent ? ' on' : ''}`} disabled={busy || !!m.answer.chosen || m.local} onClick={() => teach(m, c.intent)} data-chat-choice={c.intent}>{c.label}</button>)}
+                  </div>
+                )}
+                {m.answer && m.answer.taught && (
+                  <div className="ca-learn" data-chat-learn>{m.answer.taught.undone ? 'เลิกจำแบบนี้แล้ว' : m.answer.taught.text}{m.answer.taught.undo && !m.answer.taught.undone && <button type="button" onClick={() => unteach(m)} data-chat-unteach>ไม่ใช่</button>}</div>
+                )}
+                {!m.local && !(m.answer && (m.answer.notice || m.answer.choices)) && (
                   <div className="ca-rate">
                     <button type="button" className={m.rating === 1 ? 'on' : ''} aria-label="คำตอบนี้มีประโยชน์" aria-pressed={m.rating === 1} onClick={() => rate(m, 1)} data-chat-up><IconThumb size={14} /></button>
                     <button type="button" className={`down${m.rating === -1 ? ' on' : ''}`} aria-label="คำตอบนี้ไม่ตรง" aria-pressed={m.rating === -1} onClick={() => rate(m, -1)} data-chat-down><IconThumb down size={14} /></button>

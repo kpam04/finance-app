@@ -2,6 +2,7 @@ const express = require('express');
 const AiEvent = require('../models/AiEvent');
 const Ticket = require('../models/Ticket');
 const UserTerm = require('../models/UserTerm');
+const ChatPhrase = require('../models/ChatPhrase');
 const TermUse = require('../models/TermUse');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -28,14 +29,18 @@ const loadTickets = (r) => Ticket.find(inRange(r)).select(TICKET_FIELDS).sort({ 
 // คำที่ระบบเรียนรู้จากการแก้หมวดของผู้ใช้ (ตัวเลขรวม ไม่มีตัวคำ/ตัวตน)
 //  learned = คำที่จำอยู่ตอนนี้ทั้งระบบ / learned_new = จำใหม่ในช่วง / used, kept = ครั้งที่ระบบเลือกหมวดจากคำที่จำได้ และผู้ใช้ใช้หมวดนั้น
 async function termStats(r) {
-  const [learned, users, learnedNew, used, kept] = await Promise.all([
+  const [learned, users, learnedNew, used, kept, phrases, phraseUsers, phraseUses] = await Promise.all([
     UserTerm.countDocuments({}),
     UserTerm.distinct('user').then((x) => x.length),
     UserTerm.countDocuments(inRange(r)),
     TermUse.countDocuments(inRange(r)),
     TermUse.countDocuments({ ...inRange(r), kept: true }),
+    // คำถามที่ผู้ใช้สอนแชต (รอบ 3): นับจำนวนอย่างเดียว ไม่ส่งตัวข้อความ
+    ChatPhrase.countDocuments({}),
+    ChatPhrase.distinct('user').then((x) => x.length),
+    ChatPhrase.aggregate([{ $group: { _id: null, n: { $sum: '$uses' } } }]).then((x) => (x[0] ? x[0].n : 0)),
   ]);
-  return { learned, users, learned_new: learnedNew, used, kept, kept_pct: used ? Math.round((kept / used) * 1000) / 10 : null };
+  return { learned, users, learned_new: learnedNew, used, kept, kept_pct: used ? Math.round((kept / used) * 1000) / 10 : null, phrases: { count: phrases, users: phraseUsers, uses: phraseUses } };
 }
 
 router.get('/ai', wrap(async (req, res) => {

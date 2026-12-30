@@ -19,6 +19,7 @@ const ImportBatch = require('../models/ImportBatch');
 const AnnouncementSeen = require('../models/AnnouncementSeen');
 const ChatMessage = require('../models/ChatMessage');
 const UserTerm = require('../models/UserTerm');
+const ChatPhrase = require('../models/ChatPhrase');
 
 // ลบข้อมูลทั้งหมดของผู้ใช้ แล้วลบบัญชีเป็นขั้นสุดท้าย (ถ้าขัดข้องกลางทาง สั่งซ้ำได้)
 // ใช้ร่วมกันระหว่าง "ผู้ใช้ลบบัญชีตัวเอง" และ "admin ลบบัญชี" ส่วนที่เพิ่มในอนาคต (เช่น เรื่องร้องเรียน) ให้เพิ่มที่นี่ที่เดียว
@@ -31,6 +32,7 @@ async function deleteUserData(userId) {
   await AiUsage.deleteMany({ user: userId });
   await ChatMessage.deleteMany({ user: userId });
   await UserTerm.deleteMany({ user: userId });
+  await ChatPhrase.deleteMany({ user: userId });
   await AiEvent.deleteMany({ user: userId });
   await Goal.deleteMany({ user: userId });
   await PlanAdvice.deleteMany({ user: userId });

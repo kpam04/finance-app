@@ -15,6 +15,9 @@ const css = `
 .mt-del:hover { background: #FBF1EE; color: #A65A4F; }
 .mt-empty { margin: 10px 0 2px; color: #9ca3af; font-size: 14px; }
 .mt-note { margin-top: 8px; font-size: 12px; color: #A79E93; }
+.mt-sec { margin-top: 16px; padding-top: 12px; border-top: 1px solid #ECE6DC; }
+.mt-sec h4 { margin: 0 0 2px; font-size: 15px; }
+.mt-uses { font-size: 12px; color: #A79E93; white-space: nowrap; }
 .mt-more { margin-top: 6px; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: #74896F; text-decoration: underline; cursor: pointer; }
 `;
 const SHOW = 8;
@@ -24,10 +27,23 @@ export default function MyTerms() {
   const [max, setMax] = useState(200);
   const [all, setAll] = useState(false);
   const [err, setErr] = useState('');
+  const [phrases, setPhrases] = useState(null); // คำถามที่สอนผู้ช่วยแชต (รอบ 3)
+  const [pMax, setPMax] = useState(50);
 
   useEffect(() => {
     api.getTerms().then((r) => { setRows(r.data || []); if (r.max) setMax(r.max); }).catch((e) => { setErr(e.message); setRows([]); });
+    api.getChatPhrases().then((r) => { setPhrases(r.data || []); if (r.max) setPMax(r.max); }).catch(() => setPhrases([]));
   }, []);
+
+  const removePhrase = async (p) => {
+    if (!window.confirm(`ลบคำถาม "${p.example}"?\nครั้งหน้าผู้ช่วยจะถามความหมายใหม่`)) return;
+    try {
+      await api.deleteChatPhrase(p.phrase_id);
+      setPhrases((ps) => ps.filter((x) => x.phrase_id !== p.phrase_id));
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
 
   const remove = async (t) => {
     if (!window.confirm(`ลบคำว่า "${t.term}"?\nครั้งหน้าระบบจะเดาหมวดของคำนี้แบบเดิม`)) return;
@@ -63,6 +79,23 @@ export default function MyTerms() {
         </>
       )}
       <div className="mt-note">จำได้สูงสุด {max} คำ · ลบคำไหนแล้ว ระบบจะกลับไปเดาหมวดแบบเดิม</div>
+
+      <div className="mt-sec" data-my-phrases>
+        <h4>คำถามในแชต</h4>
+        <p className="mt-desc">เมื่อผู้ช่วยไม่เข้าใจคำถาม แล้วคุณเลือกความหมาย ระบบจะจำแบบประโยคนั้นไว้ ครั้งหน้าถามคล้ายเดิม ผู้ช่วยจะเข้าใจเลย</p>
+        {phrases === null ? <p className="mt-empty">กำลังโหลด...</p> : phrases.length === 0 ? (
+          <p className="mt-empty" data-phrases-empty>ยังไม่มีคำถามที่จำไว้</p>
+        ) : phrases.map((p) => (
+          <div className="mt-row" key={p.phrase_id} data-phrase-row>
+            <span className="mt-term">“{p.example}”</span>
+            <span className="mt-arrow">=</span>
+            <span className="mt-cat">{p.label}</span>
+            <span className="mt-uses">{p.uses ? `ใช้แล้ว ${p.uses} ครั้ง` : ''}</span>
+            <button type="button" className="mt-del" onClick={() => removePhrase(p)} aria-label={`ลบคำถาม ${p.example}`} data-phrase-del>ลบ</button>
+          </div>
+        ))}
+        <div className="mt-note">จำได้สูงสุด {pMax} แบบ (เกินแล้วลบแบบที่ไม่ได้ใช้นานที่สุด) · ไม่ใช้ AI · เฉพาะบัญชีคุณ</div>
+      </div>
     </div>
   );
 }

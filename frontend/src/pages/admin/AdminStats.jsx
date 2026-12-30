@@ -212,6 +212,18 @@ function AiTab({ d }) {
                     <td>{d.terms.used ? pctTxt(d.terms.kept_pct) : <span>ยังไม่มีข้อมูล</span>}</td>
                   </tr>
                 )}
+                {/* คำถามที่ผู้ใช้สอนแชต (รอบ 3): นับจำนวนอย่างเดียว ไม่มีตัวข้อความ */}
+                {d.terms && d.terms.phrases && d.terms.phrases.count > 0 && (
+                  <tr data-st-task="phrases" {...rowTip([['x', '1']])}>
+                    <td><b>คำถามที่ผู้ใช้สอนแชต</b>{rowTipBox([['สอนไว้', `${num(d.terms.phrases.count)} แบบ จากผู้ใช้ ${num(d.terms.phrases.users)} คน`], ['ครั้ง', 'จำนวนครั้งที่ใช้ตอบ (ทั้งหมด ไม่ขึ้นกับช่วงที่เลือก)']])}</td>
+                    <td>0%</td>
+                    <td>{num(d.terms.phrases.uses)}</td>
+                    <td>–</td>
+                    {hasFallback && <td>–</td>}
+                    <td>–</td>
+                    <td><span>ไม่วัด</span></td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}

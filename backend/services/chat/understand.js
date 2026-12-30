@@ -261,4 +261,4 @@ function understandFollowUp(text, ctx, categories = [], now = Date.now(), terms 
   return { intent: ctx.intent, category: ci ? ci.name : ctx.category || null, period: period || ctx.period || 'this_month', ...(ci && ci.term ? { term: ci.term } : {}), ...(keyword ? { keyword } : {}) };
 }
 
-module.exports = { findKeyword, understandByRules, understandByAi, understandFollowUp, isFollowUp, INTENTS, clean };
+module.exports = { findPeriod, findCategoryInfo, findItem, PERIOD_WORDS, KW_END, findKeyword, understandByRules, understandByAi, understandFollowUp, isFollowUp, INTENTS, clean };
