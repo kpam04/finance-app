@@ -23,6 +23,8 @@ const css = `
 .st-k .v small { margin-left: 4px; font-size: 13px; font-weight: 400; color: #8a8275; }
 .st-k .s { font-size: 12px; color: #9a9184; }
 .st-g { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.st-g.st-eq { align-items: stretch; } /* แท็บ AI: การ์ดในแถวเดียวกันสูงเท่ากัน ไม่เหลือช่องว่างใต้การ์ด */
+.st-g2 { margin-top: 14px; }
 .st-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .st-box { min-width: 0; padding: 16px 18px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
 .st-box + .st-box.full { margin-top: 14px; }
@@ -35,8 +37,25 @@ const css = `
 .st-t th:first-child, .st-t td:first-child { text-align: left; white-space: normal; }
 .st-t td b { font-weight: 600; }
 .st-t td span { display: block; font-size: 11.5px; color: #9a9184; }
+.st-t tr.st-rowtip { outline: none; cursor: default; }
+.st-t tr.st-rowtip td:first-child { position: relative; }
+.st-t tr.st-rowtip:hover td, .st-t tr.st-rowtip:focus td { background: #FAF6EF; }
+.st-rtbox { display: none; position: absolute; bottom: calc(100% - 4px); left: 8px; z-index: 5; min-width: 200px; padding: 7px 11px; border-radius: 10px; background: #3F3A34; color: #fff; font-size: 12px; font-weight: 400; white-space: nowrap; box-shadow: 0 6px 16px rgba(0,0,0,.18); pointer-events: none; }
+.st-t tr.st-rowtip:hover .st-rtbox, .st-t tr.st-rowtip:focus .st-rtbox { display: block; }
+.st-rtbox div { display: flex; gap: 12px; padding: 2px 0; } .st-rtbox small { min-width: 82px; color: #CFC6B9; font-size: 11.5px; }
 .st-split { display: flex; height: 14px; margin: 8px 0; overflow: hidden; border-radius: 7px; background: #F1ECE3; }
 .st-split i { display: block; height: 100%; }
+.st-rt { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 0 8px; border-bottom: 1px dashed #EEE7DC; font-size: 13px; }
+.st-rt .st-split { margin: 4px 0 6px; }
+.st-split.tip { position: relative; overflow: visible; height: 16px; cursor: default; outline: none; }
+.st-split.tip > i:first-child { border-radius: 8px 0 0 8px; } .st-split.tip > i:last-of-type { border-radius: 0 8px 8px 0; } .st-split.tip > i:only-of-type { border-radius: 8px; }
+.st-split.tip:hover > i, .st-split.tip:focus > i { filter: brightness(0.96); }
+.st-tipbox { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 5; min-width: 220px; padding: 8px 11px; border-radius: 10px; background: #3F3A34; color: #fff; font-size: 12px; box-shadow: 0 6px 16px rgba(0,0,0,.18); pointer-events: none; }
+.st-split.tip:hover .st-tipbox, .st-split.tip:focus .st-tipbox { display: block; }
+.st-tipbox div { display: flex; align-items: center; gap: 6px; padding: 2px 0; white-space: nowrap; }
+.st-tipbox div i { flex: 0 0 9px; height: 9px; border-radius: 2px; }
+.st-tipbox div b { margin-left: auto; padding-left: 14px; font-weight: 600; }
+@media (max-width: 560px) { .st-rt { grid-template-columns: 1fr; gap: 0; } }
 .st-lg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: #6b6358; }
 .st-lg i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
 .st-hb { display: grid; grid-template-columns: 104px minmax(0, 1fr) 72px; gap: 10px; align-items: center; margin: 7px 0; font-size: 13px; }
@@ -55,12 +74,15 @@ const css = `
 .st-pages td:last-child { color: #6b6358; }
 .st-note { margin-top: 10px; font-size: 12px; color: #A79E93; }
 @media (max-width: 1100px) { .st-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .st-g { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { .st-cards { grid-template-columns: 1fr; } .st-rg { margin-left: 0; } .st-t th:nth-child(4), .st-t td:nth-child(4) { display: none; } }
+@media (max-width: 560px) { .st-cards { grid-template-columns: 1fr; } .st-rg { margin-left: 0; } .st-t th:nth-child(5), .st-t td:nth-child(5) { display: none; } }
 `;
 
 const C = { green: '#A9C0A2', greenLight: '#B9CCB3', blue: '#9DB4C8', blueLight: '#C9D6E2', gray: '#D6CFC4', red: '#E4BFB4', sand: '#D9B77E' };
 const RANGES = [['7', '7 วัน'], ['30', '30 วัน'], ['all', 'ทั้งหมด']];
 const TASK_TH = { 'parse-text': ['แปลงข้อความ', 'พิมพ์ / พูด'], 'parse-receipt': ['อ่านใบเสร็จ', 'OCR'], 'plan-advice': ['คำแนะนำหน้าวางแผน', ''], 'ticket-classify': ['จำแนกคำร้อง', ''], chat: ['ผู้ช่วยแชต', 'เฉพาะคำถามที่ส่งให้ AI'] };
+const FAIL_TH = { 'parse-receipt': 'อ่านไม่สำเร็จ', 'plan-advice': 'AI ไม่สำเร็จ (ใช้คำแนะนำของระบบ)', 'ticket-classify': 'AI ไม่สำเร็จ', chat: 'AI ไม่สำเร็จ' };
+const BASIS_LONG = { unedited: 'ยืนยันโดยไม่ต้องแก้', liked: 'ผู้ใช้กดถูกใจ', match: 'ตรงกับที่แอดมินเลือก' };
+const BASIS_UNIT = { unedited: 'รายการ', liked: 'คะแนน', match: 'คำร้อง' };
 const BASIS_TH = { unedited: 'ไม่ต้องแก้', liked: 'ชอบ', match: 'ตรงกับแอดมิน' };
 const FIELD_TH = { category: 'หมวด', note: 'บันทึกช่วยจำ', amount: 'ยอดเงิน', date: 'วันที่' };
 const CAT_TH = { ai_misread: 'AI อ่านผิด', bug: 'บั๊ก', ux: 'ใช้งานยาก', feature: 'ฟีเจอร์ใหม่', other: 'อื่น ๆ' };
@@ -89,13 +111,34 @@ function Card({ t, v, u, s }) {
   return <div className="st-k"><div className="t">{t}</div><div className="v">{v}{u && <small>{u}</small>}</div>{s && <div className="s">{s}</div>}</div>;
 }
 
-function Split({ parts }) {
+// ข้อความรองของแถวในตาราง: ไม่แสดงใต้ตัวหนังสือ ชี้เมาส์ที่แถว (หรือแตะบนมือถือ) จึงขึ้นกล่องรวมข้อมูลรองของแถวนั้น
+const rowTip = (rows) => (rows.some(([, v]) => v) ? { className: 'st-rowtip', tabIndex: 0 } : {});
+const rowInfo = (t) => [
+  t.kind === 'parse-text' ? ['ช่องทาง', `พิมพ์ ${t.typed} · พูด ${t.voice}`] : t.kind === 'parse-receipt' ? ['วิธีอ่าน', 'OCR'] : t.kind === 'chat' ? ['นับเฉพาะ', 'คำถามที่ส่งให้ AI'] : ['', ''],
+  ['ความแม่นวัดจาก', t.accuracy && t.accuracy.n ? `${BASIS_LONG[t.accuracy.basis]} (จาก ${num(t.accuracy.n)} ${BASIS_UNIT[t.accuracy.basis]})` : ''],
+];
+// เดิมหัวตารางเขียน "ความแม่น = ไม่ต้องแก้ / ชอบ / ตรงกับแอดมิน" — ย้ายคำอธิบายมาไว้ในกล่องของแต่ละแถว
+function rowTipBox(rows) {
+  const list = rows.filter(([, v]) => v);
+  if (!list.length) return null;
+  return <div className="st-rtbox" role="tooltip">{list.map(([k, v]) => <div key={k}><small>{k}</small>{v}</div>)}</div>;
+}
+
+function Split({ parts, tip = false }) {
   const total = parts.reduce((a, p) => a + p.n, 0);
   if (!total) return <div className="st-empty">ยังไม่มีข้อมูล</div>;
   return (
     <>
-      <div className="st-split">{parts.filter((p) => p.n).map((p) => <i key={p.label} style={{ width: `${(p.n / total) * 100}%`, background: p.color }} title={`${p.label} ${p.n}`} />)}</div>
-      <div className="st-lg">{parts.map((p) => <span key={p.label}><i style={{ background: p.color }} />{p.label} {p.suffix ? `${Math.round((p.n / total) * 100)}%` : p.n}</span>)}</div>
+      {/* tip: ไม่มีคำอธิบายใต้แถบ ชี้เมาส์ (หรือแตะบนมือถือ) ที่แถบ จะเห็นข้อมูลทุกส่วนของแถบนั้น */}
+      <div className={`st-split${tip ? ' tip' : ''}`} {...(tip ? { tabIndex: 0 } : {})}>
+        {parts.filter((p) => p.n).map((p) => <i key={p.label} style={{ width: `${(p.n / total) * 100}%`, background: p.color }} title={tip ? undefined : `${p.label} ${p.n}`} />)}
+        {tip && (
+          <div className="st-tipbox" role="tooltip">
+            {parts.filter((p) => p.n).map((p) => <div key={p.label}><i style={{ background: p.color }} />{p.label}<b>{p.n.toLocaleString('en-US')} ครั้ง ({Math.round((p.n / total) * 100)}%)</b></div>)}
+          </div>
+        )}
+      </div>
+      {!tip && <div className="st-lg">{parts.map((p) => <span key={p.label}><i style={{ background: p.color }} />{p.label} {p.suffix ? `${Math.round((p.n / total) * 100)}%` : p.n}</span>)}</div>}
     </>
   );
 }
@@ -126,7 +169,6 @@ function Bars({ series, stacks, height = 130 }) {
 
 function AiTab({ d }) {
   const c = d.cards;
-  const resp = d.responders;
   const maxEdit = Math.max(...d.edits.map((e) => e.pct || 0), 1);
   // ตัวสำรอง (Gemini) ปิดใช้แล้ว: แสดงคอลัมน์ "ใช้ตัวสำรอง" เฉพาะเมื่อช่วงที่เลือกมีข้อมูลเก่าที่เคยใช้
   const hasFallback = d.tasks.some((t) => t.fallback > 0);
@@ -138,31 +180,36 @@ function AiTab({ d }) {
         <Card t="เวลาตอบเฉลี่ย" v={c.avg_ms == null ? '–' : sec(c.avg_ms).toFixed(1)} u={c.avg_ms == null ? '' : 'วินาที'} s={c.p90_ms ? `9 ใน 10 ครั้งเร็วกว่า ${sec(c.p90_ms).toFixed(1)} วินาที` : ''} />
         <Card t="ยืนยันโดยไม่ต้องแก้" v={c.unedited_pct == null ? '–' : pctTxt(c.unedited_pct).replace('%', '')} u={c.unedited_pct == null ? '' : '%'} s={c.confirmed ? `จาก ${num(c.confirmed)} รายการที่ AI อ่านให้` : 'ยังไม่มีรายการที่ยืนยัน'} />
       </div>
-      <div className="st-g">
+      <div className="st-g st-eq">
         <div className="st-box" data-st-tasks>
-          <div className="st-ct">แยกตามงาน<small>ความแม่น = ไม่ต้องแก้ / ชอบ / ตรงกับแอดมิน</small></div>
+          <div className="st-ct">แยกตามงาน</div>
           {d.tasks.length === 0 && !(d.terms && (d.terms.used || d.terms.learned)) ? <div className="st-empty">ยังไม่มีการเรียกใช้ AI ในช่วงนี้</div> : (
             <table className="st-t">
-              <thead><tr><th>งาน</th><th>ครั้ง</th><th>สำเร็จ</th>{hasFallback && <th>ใช้ตัวสำรอง</th>}<th>เวลาเฉลี่ย</th><th>ความแม่น</th></tr></thead>
+              <thead><tr><th>งาน</th><th>ใช้ AI</th><th>ครั้ง</th><th>สำเร็จ</th>{hasFallback && <th>ใช้ตัวสำรอง</th>}<th>เวลาเฉลี่ย</th><th>ความแม่น</th></tr></thead>
               <tbody>
                 {d.tasks.map((t) => (
-                  <tr key={t.kind} data-st-task={t.kind}>
-                    <td><b>{TASK_TH[t.kind][0]}</b>{t.kind === 'parse-text' ? <span>พิมพ์ {t.typed} · พูด {t.voice}</span> : TASK_TH[t.kind][1] && <span>{TASK_TH[t.kind][1]}</span>}</td>
+                  <tr key={t.kind} data-st-task={t.kind} {...rowTip(rowInfo(t))}>
+                    <td><b>{TASK_TH[t.kind][0]}</b>{rowTipBox(rowInfo(t))}</td>
+                    <td data-st-use-ai>{t.use_ai && t.use_ai.all ? pctTxt(Math.round((t.use_ai.sent / t.use_ai.all) * 1000) / 10) : '–'}</td>
                     <td>{num(t.total)}</td>
-                    <td>{pctTxt(t.ok_pct)}</td>
+                    <td>{t.total ? pctTxt(t.ok_pct) : '–'}</td>
                     {hasFallback && <td>{t.fallback || '–'}</td>}
                     <td>{secTxt(t.avg_ms)}</td>
-                    <td>{t.accuracy && t.accuracy.n ? <>{pctTxt(t.accuracy.pct)}<span>{BASIS_TH[t.accuracy.basis]}{t.accuracy.basis === 'liked' ? ` (${t.accuracy.n} คะแนน)` : ` (${num(t.accuracy.n)})`}</span></> : <span>ยังไม่มีข้อมูล</span>}</td>
+                    <td>{t.accuracy && t.accuracy.n ? pctTxt(t.accuracy.pct) : <span>ยังไม่มีข้อมูล</span>}</td>
                   </tr>
                 ))}
                 {d.terms && (d.terms.used > 0 || d.terms.learned > 0) && (
-                  <tr data-st-task="terms">
-                    <td><b>คำที่ระบบเรียนรู้</b><span>จำได้ {num(d.terms.learned)} คำ จากผู้ใช้ {num(d.terms.users)} คน{d.terms.learned_new ? ` · ใหม่ในช่วงนี้ ${num(d.terms.learned_new)}` : ''}</span></td>
+                  <tr data-st-task="terms" {...rowTip([['คำที่จำได้', '1']])}>
+                    <td><b>คำที่ระบบเรียนรู้</b>{rowTipBox([
+                      ['คำที่จำได้', `${num(d.terms.learned)} คำ จากผู้ใช้ ${num(d.terms.users)} คน${d.terms.learned_new ? ` · ใหม่ในช่วงนี้ ${num(d.terms.learned_new)}` : ''}`],
+                      ['ความแม่นวัดจาก', d.terms.used ? `ใช้หมวดที่ระบบเลือก (จาก ${num(d.terms.used)} ครั้ง)` : ''],
+                    ])}</td>
+                    <td>–</td>
                     <td>{num(d.terms.used)}</td>
                     <td>–</td>
                     {hasFallback && <td>–</td>}
                     <td>–</td>
-                    <td>{d.terms.used ? <>{pctTxt(d.terms.kept_pct)}<span>ใช้หมวดที่ระบบเลือก ({num(d.terms.used)})</span></> : <span>ยังไม่มีข้อมูล</span>}</td>
+                    <td>{d.terms.used ? pctTxt(d.terms.kept_pct) : <span>ยังไม่มีข้อมูล</span>}</td>
                   </tr>
                 )}
               </tbody>
@@ -171,22 +218,33 @@ function AiTab({ d }) {
           {d.terms && d.terms.used > 0 && <div className="st-note" style={{ marginTop: 8, fontSize: 12, color: '#9a9184' }}>คำที่ระบบเรียนรู้: “ครั้ง” = ระบบเลือกหมวดจากคำที่จำได้ ไม่ได้เรียก AI</div>}
         </div>
         <div className="st-box">
-          <div className="st-ct">ใครเป็นผู้ตอบ</div>
-          {/* Gemini ปิดใช้แล้ว: แสดงเฉพาะเมื่อช่วงที่เลือกมีข้อมูลเก่าที่เคยใช้ */}
-          <Split parts={[
-            { label: 'Typhoon', n: resp.typhoon, color: C.green, suffix: true },
-            ...(resp.gemini ? [{ label: 'Gemini (สำรอง)', n: resp.gemini, color: C.blue, suffix: true }] : []),
-            { label: 'กฎ / แม่แบบ', n: resp.rules, color: C.sand, suffix: true }, // สีทราย: เทาดูเหมือน "ไม่มีข้อมูล"
-          ]} />
-          <div className="st-ct st-sub">ช่องที่ผู้ใช้แก้บ่อย<small>จากการ์ดยืนยัน</small></div>
+          <div className="st-ct">ใครเป็นผู้ตอบ<small>แยกตามงาน</small></div>
+          {/* แยกแถบละงาน (เดิมรวมทุกงานเป็นแถบเดียว ไม่รู้ว่ากฎทำงานไหน) — สีทราย = กฎ */}
+          {d.tasks.length === 0 ? <div className="st-empty">ยังไม่มีข้อมูล</div> : d.tasks.map((t) => {
+            const b = t.by || { typhoon: 0, gemini: 0, rules: 0, failed: 0 };
+            const parts = [
+              ...(t.kind === 'chat' ? [{ label: 'กฎตอบเอง', n: b.rules, color: C.sand, suffix: true }] : []),
+              { label: t.kind === 'chat' ? 'AI ช่วยอ่านคำถาม' : 'Typhoon', n: b.typhoon, color: C.green, suffix: true },
+              ...(b.gemini ? [{ label: 'Gemini (สำรอง)', n: b.gemini, color: C.blue, suffix: true }] : []),
+              ...(t.kind === 'parse-text' ? [{ label: 'กฎ (ใช้แทนเมื่อ AI ช้า/ไม่ว่าง)', n: b.rules, color: C.sand, suffix: true }] : []),
+              { label: FAIL_TH[t.kind] || 'AI ไม่สำเร็จ', n: b.failed, color: C.red, suffix: true },
+            ].filter((p) => p.n > 0);
+            return <div className="st-rt" key={t.kind} data-st-resp={t.kind}><span>{TASK_TH[t.kind][0]}</span><div><Split parts={parts} tip /></div></div>;
+          })}
+          <div className="st-lg" style={{ marginTop: 8 }}><span><i style={{ background: C.green }} />AI (Typhoon)</span><span><i style={{ background: C.sand }} />กฎ / แม่แบบ</span><span><i style={{ background: C.red }} />AI ไม่สำเร็จ</span></div>
+        </div>
+      </div>
+      <div className="st-g st-eq st-g2">
+        <div className="st-box">
+          <div className="st-ct">เรียกใช้{d.series[0] && d.series[0].unit === 'week' ? 'รายสัปดาห์' : 'รายวัน'}<small>{rangeLabel(d.series)}</small></div>
+          {c.total === 0 ? <div className="st-empty">ยังไม่มีข้อมูล</div> : <Bars series={d.series} stacks={[{ key: 'ok', label: 'สำเร็จ', color: C.greenLight }, { key: 'failed', label: 'ไม่สำเร็จ', color: C.red }]} />}
+        </div>
+        <div className="st-box" data-st-edits>
+          <div className="st-ct">ช่องที่ผู้ใช้แก้บ่อย<small>จากการ์ดยืนยัน</small></div>
           {!c.confirmed ? <div className="st-empty">ยังไม่มีรายการที่ยืนยัน</div> : d.edits.map((e) => (
             <div className="st-hb" key={e.field}><span>{FIELD_TH[e.field]}</span><span className="tr"><i style={{ width: `${((e.pct || 0) / maxEdit) * 100}%` }} /></span><span className="n">{pctTxt(e.pct)}</span></div>
           ))}
         </div>
-      </div>
-      <div className="st-box" style={{ marginTop: 14 }}>
-        <div className="st-ct">เรียกใช้{d.series[0] && d.series[0].unit === 'week' ? 'รายสัปดาห์' : 'รายวัน'}<small>{rangeLabel(d.series)}</small></div>
-        {c.total === 0 ? <div className="st-empty">ยังไม่มีข้อมูล</div> : <Bars series={d.series} stacks={[{ key: 'ok', label: 'สำเร็จ', color: C.greenLight }, { key: 'failed', label: 'ไม่สำเร็จ', color: C.red }]} />}
       </div>
     </>
   );

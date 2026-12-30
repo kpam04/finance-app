@@ -6,7 +6,10 @@ const DAY_MS = 24 * 3600 * 1000;
 const RANGES = { 7: 7, 30: 30 };
 const AI_TASKS = ['parse-text', 'parse-receipt', 'plan-advice', 'ticket-classify', 'chat'];
 const PARSE_TASKS = ['parse-text', 'parse-receipt'];
-const REJECT_CODES = ['QUOTA', 'BUSY_LOCAL']; // ถูกปฏิเสธก่อนเรียกบริการ AI (โควตา/คิวเต็ม) ไม่นับเป็นการเรียกที่ล้มเหลว
+const REJECT_CODES = ['QUOTA', 'BUSY_LOCAL'];
+// rules-text ที่ไม่ได้เรียก AI เลย (ไม่ใช่ใช้แทนหลัง AI ช้า/ล้ม) ใช้คิด "ใช้ AI กี่ % ของงานทั้งหมด"
+const NO_CALL_REASONS = ['consent_off', 'quota', 'rate', 'busy', 'policy', 'unavailable'];
+const RULE_KIND = { 'parse-text': 'rules-text', chat: 'chat-rules' }; // งานที่มีกฎทำแทน/ทำเอง // ถูกปฏิเสธก่อนเรียกบริการ AI (โควตา/คิวเต็ม) ไม่นับเป็นการเรียกที่ล้มเหลว
 const EDIT_FIELDS = [['category', 'editedCategory'], ['note', 'editedNote'], ['amount', 'editedAmount'], ['date', 'editedDate']];
 const OPEN = ['pending', 'in_progress'];
 const CATS = ['ai_misread', 'bug', 'ux', 'feature', 'other'];
@@ -92,6 +95,19 @@ function aiSummary(events, tickets, { since = null, now = Date.now() } = {}) {
       avg_ms: avg(l),
       accuracy: null, // { pct, basis: 'unedited'|'liked'|'match', n }
     };
+    // ใครทำงาน (แถบแยกตามงาน): AI สำเร็จ (Typhoon/Gemini) · กฎ · AI ไม่สำเร็จ
+    const ruleRows = RULE_KIND[kind] ? events.filter((e) => kindOf(e) === RULE_KIND[kind]) : [];
+    row.by = {
+      typhoon: ok.filter((e) => responderOf(e) === 'typhoon').length,
+      gemini: ok.filter((e) => responderOf(e) === 'gemini').length,
+      rules: ruleRows.length,
+      // แปลงข้อความ: ล้มแล้วกฎทำแทน (อยู่ในส่วน "กฎ" แล้ว) จึงไม่นับซ้ำเป็นส่วนไม่สำเร็จ
+      failed: kind === 'parse-text' ? 0 : rows.length - ok.length,
+    };
+    // ใช้ AI กี่ครั้งจากงานทั้งหมดของประเภทนี้ (แชต: คำถามทั้งหมด = กฎตอบ + ส่งให้ AI + ติดโควตา/คิว)
+    const rej = rejected.filter((e) => kindOf(e) === kind).length;
+    const noCall = kind === 'parse-text' ? ruleRows.filter((e) => NO_CALL_REASONS.includes(e.fallbackReason)).length : kind === 'chat' ? ruleRows.length : 0;
+    row.use_ai = { sent: rows.length, all: rows.length + rej + noCall };
     if (kind === 'parse-text') {
       row.typed = rows.filter((e) => e.inputSource !== 'voice').length;
       row.voice = rows.filter((e) => e.inputSource === 'voice').length;
@@ -135,7 +151,7 @@ function aiSummary(events, tickets, { since = null, now = Date.now() } = {}) {
       unedited_pct: pct(sum(parseOk, 'confirmedUnedited'), confirmed),
       confirmed,
     },
-    tasks: tasks.filter((t) => t.total > 0),
+    tasks: tasks.filter((t) => t.total > 0 || (t.by && t.by.rules > 0)), // แชตที่ปิด AI ยังเห็นแถว (กฎตอบ)
     responders: resp,
     edits,
     series,
