@@ -89,7 +89,7 @@ async function answerHealth(userId, budgetRows, now = Date.now()) {
   }
   return {
     text: `${LEVEL_TH[level]}: ${TITLE[level]} · ${counted.map((i) => i.title).join(' · ')}`,
-    answer: { kind: 'health', level, level_label: LEVEL_TH[level], title: TITLE[level], sub: asOf, items, tip, note: 'ระดับรวมดูจากข้อที่แย่ที่สุด · ตัวเลขชุดเดียวกับหน้าวางแผน', action: { to: '/plan', label: 'ดูแผนเต็ม' } },
+    answer: { kind: 'health', level, level_label: LEVEL_TH[level], title: TITLE[level], sub: asOf, items, tip, note: 'ระดับรวมดูจากข้อที่แย่ที่สุด · ตัวเลขชุดเดียวกับหน้าวางแผน', action: { to: '/plan', label: 'ดูแผนเต็ม' }, actions: [{ label: 'ดูความเสี่ยง', ask: 'วิเคราะห์ความเสี่ยง' }] },
   };
 }
 

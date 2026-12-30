@@ -20,6 +20,6 @@ function understandLocal(text, { cats = [], terms = [], ctx = null, now = Date.n
 }
 
 // ctx สำหรับคำถามถัดไป (จำไว้ 10 นาทีในข้อความตอบ)
-const nextCtxOf = (spec) => (spec && !['record', 'period_unsupported', 'help', 'health'].includes(spec.intent) ? { intent: spec.intent, category: spec.category || null, keyword: spec.keyword || null, period: spec.period || 'this_month', purchase: spec.purchase || null, awaiting: ['buy', 'installment_new'].includes(spec.intent) && !(spec.purchase && spec.purchase.price) ? 'price' : null } : null);
+const nextCtxOf = (spec) => (spec && !['record', 'period_unsupported', 'help', 'health', 'risk'].includes(spec.intent) ? { intent: spec.intent, category: spec.category || null, keyword: spec.keyword || null, period: spec.period || 'this_month', purchase: spec.purchase || null, awaiting: ['buy', 'installment_new'].includes(spec.intent) && !(spec.purchase && spec.purchase.price) ? 'price' : null } : null);
 
 module.exports = { understandLocal, nextCtxOf };

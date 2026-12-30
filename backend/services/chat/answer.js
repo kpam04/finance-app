@@ -6,6 +6,7 @@ const { periodOf, previousOf, todayParts, daysLeftInMonth } = require('./periods
 const afford = require('./afford');
 const insight = require('./insight');
 const { answerHealth } = require('./health');
+const { answerRisk } = require('./risk');
 const { balanceBefore, nextMonthStart } = require('../balance');
 const { spendableFor } = require('../spendable');
 
@@ -231,6 +232,7 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     return { text: 'ผู้ช่วยตอบเรื่องรายรับรายจ่าย งบ การผ่อน และเงินคงเหลือของคุณได้ค่ะ ตัวเลขทั้งหมดคำนวณจากรายการที่บันทึกไว้', answer: { kind: 'text', note: can } };
   }
 
+  if (spec.intent === 'risk') return answerRisk(userId, now);
   if (spec.intent === 'health') return answerHealth(userId, await budgetRows(userId, catMap, now), now);
 
   if (spec.intent === 'period_unsupported') {
