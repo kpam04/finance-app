@@ -5,10 +5,12 @@
 const CMD = /^(?:ช่วย|รบกวน|ฝาก|ขอ)?\s*(?:จดบันทึก|จด|บันทึก|เพิ่มรายการ|ลงรายการ|ลงบัญชี)(?:\s*(?:ให้|หน่อย|ที|ไว้|ด้วย|นะ|ค่ะ|คะ|ครับ|จ้า|รายการ|ว่า))*\s*/;
 const QUESTION = /เท่า(?:ไหร่|ไร|ใด)|กี่|ไหม|มั้ย|หรือยัง|หรือเปล่า|อะไร|ยังไง|อย่างไร|ที่ไหน|ตรงไหน|ได้หรือ|[?？]/;
 const TAIL = /(?:\s*(?:ให้หน่อย|หน่อย|ด้วย|นะ|ค่ะ|คะ|ครับ|จ้า|ที))+$/;
+const ASK_OK = /\s*(?:ให้)?(?:หน่อย)?\s*(?:ได้ไหม|ได้มั้ย|ได้ป่าว|ได้หรือเปล่า|ได้รึเปล่า)\s*(?:คะ|ครับ|ค่ะ)?$/; // "ช่วยจดค่าน้ำ 20 บาทได้ไหม" = ขอให้ทำ ไม่ใช่คำถาม
 
 function detectRecord(raw) {
-  const t = String(raw || '').trim();
+  let t = String(raw || '').trim();
   const m = t.match(CMD);
+  if (m && ASK_OK.test(t) && /\d/.test(t)) t = t.replace(ASK_OK, '');
   if (!m || QUESTION.test(t)) return null;
   const rest = t.slice(m[0].length).replace(TAIL, '').trim();
   return { intent: 'record', record_text: /\d/.test(rest) ? rest.slice(0, 200) : '' };

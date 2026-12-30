@@ -270,6 +270,13 @@ export default function ChatAssistant({ user }) {
   }, []);
 
   useEffect(() => { if (open && !loaded) load(); }, [open, loaded, load]);
+  // คลิกนอกหน้าต่างแชต (คอม/แท็บเล็ต) = ปิด — ประวัติยังอยู่ คำตอบที่รออยู่ยังมาถึงตามปกติ
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!e.target.closest('[data-chat-window], [data-chat-fab]')) setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [open]);
   useEffect(() => { if (open && inputRef.current) inputRef.current.focus(); }, [open]);
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight; }, [messages, open]);
   useEffect(() => {

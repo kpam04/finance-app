@@ -58,7 +58,7 @@ const css = `
 @media (max-width: 560px) { .st-cards { grid-template-columns: 1fr; } .st-rg { margin-left: 0; } .st-t th:nth-child(4), .st-t td:nth-child(4) { display: none; } }
 `;
 
-const C = { green: '#A9C0A2', greenLight: '#B9CCB3', blue: '#9DB4C8', blueLight: '#C9D6E2', gray: '#D6CFC4', red: '#E4BFB4' };
+const C = { green: '#A9C0A2', greenLight: '#B9CCB3', blue: '#9DB4C8', blueLight: '#C9D6E2', gray: '#D6CFC4', red: '#E4BFB4', sand: '#D9B77E' };
 const RANGES = [['7', '7 วัน'], ['30', '30 วัน'], ['all', 'ทั้งหมด']];
 const TASK_TH = { 'parse-text': ['แปลงข้อความ', 'พิมพ์ / พูด'], 'parse-receipt': ['อ่านใบเสร็จ', 'OCR'], 'plan-advice': ['คำแนะนำหน้าวางแผน', ''], 'ticket-classify': ['จำแนกคำร้อง', ''], chat: ['ผู้ช่วยแชต', 'เฉพาะคำถามที่ส่งให้ AI'] };
 const BASIS_TH = { unedited: 'ไม่ต้องแก้', liked: 'ชอบ', match: 'ตรงกับแอดมิน' };
@@ -176,7 +176,7 @@ function AiTab({ d }) {
           <Split parts={[
             { label: 'Typhoon', n: resp.typhoon, color: C.green, suffix: true },
             ...(resp.gemini ? [{ label: 'Gemini (สำรอง)', n: resp.gemini, color: C.blue, suffix: true }] : []),
-            { label: 'กฎ / แม่แบบ', n: resp.rules, color: C.gray, suffix: true },
+            { label: 'กฎ / แม่แบบ', n: resp.rules, color: C.sand, suffix: true }, // สีทราย: เทาดูเหมือน "ไม่มีข้อมูล"
           ]} />
           <div className="st-ct st-sub">ช่องที่ผู้ใช้แก้บ่อย<small>จากการ์ดยืนยัน</small></div>
           {!c.confirmed ? <div className="st-empty">ยังไม่มีรายการที่ยืนยัน</div> : d.edits.map((e) => (

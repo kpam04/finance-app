@@ -173,6 +173,66 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
   if (spec.intent === 'why') return insight.answerWhy(userId, categories, now);
   if (spec.intent === 'reduce') return insight.answerReduce(userId, categories, now);
 
+  // นับครั้ง (จากบันทึกช่วยจำ หรือหมวด หรือรายจ่ายทั้งหมด)
+  if (spec.intent === 'count') {
+    const kw = !cat && spec.keyword ? spec.keyword : null;
+    const s = await sumBy(userId, 'expense', p, cat && cat._id, kw);
+    const what = kw ? kw : cat ? `หมวด${cat.name}` : 'รายจ่าย';
+    if (!s.n) return { text: `${p.label}ยังไม่มีรายการ${kw ? `ที่มีคำว่า "${kw}"` : what === 'รายจ่าย' ? 'รายจ่าย' : what}ค่ะ`, answer: { kind: 'text', ...(kw ? { note: 'ค้นจากบันทึกช่วยจำของรายการ' } : {}), action: { to: '/transactions', label: 'ดูหน้ารายการ' } } };
+    const title = `${what}${p.label} ${s.n.toLocaleString('en-US')} ครั้ง`;
+    return {
+      text: `${title} รวม ${baht(s.total)}`,
+      answer: { kind: 'text_title', title, sub: `รวม ${baht(s.total)} · เฉลี่ยครั้งละ ${baht(s.total / s.n)}`, note: kw ? 'นับจากรายการที่บันทึกช่วยจำมีคำนี้ (1 รายการ = 1 ครั้ง)' : '1 รายการ = 1 ครั้ง · ไม่รวมการออมและการปรับยอด', action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
+    };
+  }
+
+  // ค่าเฉลี่ย: ต่อครั้ง / ต่อวัน / ต่อสัปดาห์ (วันที่ผ่านไปจริงของช่วงนั้น) / ต่อเดือน (3 เดือนเต็มก่อนหน้า)
+  if (spec.intent === 'average') {
+    const type = spec.flow === 'income' ? 'income' : 'expense';
+    const kw = !cat && spec.keyword ? spec.keyword : null;
+    const what = type === 'income' ? 'รายรับ' : kw ? `ค่า${kw}` : cat ? `ค่า${cat.name.replace(/^ค่า/, '')}` : 'ใช้จ่าย';
+    const act = { to: '/transactions', label: 'ดูหน้ารายการ' };
+    if (spec.per === 'month') {
+      const t = todayParts(now);
+      const rows = [];
+      for (let k = 1; k <= 3; k += 1) {
+        const idx = t.y * 12 + (t.m - 1) - k;
+        const key = `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, '0')}`;
+        const mp = periodOf(key, now);
+        rows.push({ label: mp.label, value: (await sumBy(userId, type, mp, cat && cat._id, kw)).total });
+      }
+      const has = rows.filter((r) => r.value > 0);
+      if (!has.length) return { text: `ยังไม่มี${what}ใน 3 เดือนก่อนหน้าให้คิดค่าเฉลี่ยค่ะ`, answer: { kind: 'text', action: act } };
+      const avg = has.reduce((a, r) => a + r.value, 0) / has.length;
+      return { text: `${what}เฉลี่ยเดือนละ ${baht(avg)}`, answer: { kind: 'amount', title: `${what}เฉลี่ยเดือนละ`, value: round2(avg), sub: rows.map((r) => `${r.label} ${baht(r.value)}`).join(' · '), note: `เฉลี่ยจาก ${has.length} เดือนเต็มก่อนหน้าที่มีรายการ (ไม่นับเดือนนี้ที่ยังไม่จบ)${kw ? ' · ค้นจากบันทึกช่วยจำ' : ''}`, action: act } };
+    }
+    const s = await sumBy(userId, type, p, cat && cat._id, kw);
+    if (!s.n) return { text: `${p.label}ยังไม่มีรายการ${kw ? `ที่มีคำว่า "${kw}"` : ''}ค่ะ`, answer: { kind: 'text', action: act } };
+    const t = todayParts(now);
+    const end = Math.min(p.to.getTime(), Date.UTC(t.y, t.m - 1, t.d + 1));
+    const days = Math.max(1, Math.round((end - p.from.getTime()) / 86400000));
+    const perTime = s.total / s.n; const perDay = s.total / days; const perWeek = perDay * 7;
+    const per = spec.per || (kw || cat ? 'time' : 'day');
+    const main = { time: ['ครั้งละ', perTime], day: ['วันละ', perDay], week: ['สัปดาห์ละ', perWeek] }[per] || ['วันละ', perDay];
+    const parts = [`ครั้งละ ${baht(perTime)}`, `วันละ ${baht(perDay)}`, `สัปดาห์ละ ${baht(perWeek)}`].filter((x) => !x.startsWith(main[0]));
+    return {
+      text: `${what}${p.label} เฉลี่ย${main[0]} ${baht(main[1])}`,
+      answer: { kind: 'amount', title: `${what}${p.label} เฉลี่ย${main[0]}`, value: round2(main[1]), sub: `${parts.join(' · ')} · รวม ${baht(s.total)} จาก ${s.n} รายการ`, note: `ต่อวันคิดจาก ${days} วันที่ผ่านมาของช่วงนี้${kw ? ' · ค้นจากบันทึกช่วยจำ' : ''}`, action: act },
+    };
+  }
+
+  // ถามว่าแชตทำอะไรได้
+  if (spec.intent === 'help') {
+    const can = 'ถามได้เช่น งบอาหารเหลือเท่าไหร่ · เดือนนี้ใช้ค่ากาแฟไปเท่าไหร่ · กินชานมไปกี่ครั้ง · ค่าอาหารวันละเท่าไหร่ · 7 วันล่าสุดใช้ไปเท่าไหร่ · เทียบเดือนที่แล้ว · หมวดไหนใช้เยอะสุด · ซื้อหูฟัง 2,000 ได้ไหม · ผ่อนอะไรอยู่บ้าง · ตอนนี้เหลือเงินเท่าไหร่';
+    if (spec.help === 'record') {
+      return { text: 'แชตบันทึกเองไม่ได้ค่ะ พิมพ์ "ช่วยจด ค่าน้ำ 20 บาท" แล้วกดปุ่ม ระบบจะพาไปเพิ่มรายการให้', answer: { kind: 'text', action: { to: '/transactions', label: 'ไปหน้ารายการ' } } };
+    }
+    return { text: 'ผู้ช่วยตอบเรื่องรายรับรายจ่าย งบ การผ่อน และเงินคงเหลือของคุณได้ค่ะ ตัวเลขทั้งหมดคำนวณจากรายการที่บันทึกไว้', answer: { kind: 'text', note: can } };
+  }
+
+  if (spec.intent === 'period_unsupported') {
+    return { text: 'ยังไม่รองรับช่วงเวลานี้ค่ะ ถามได้เป็น วันนี้ เมื่อวาน วันที่ 5 สัปดาห์นี้ 7 วันล่าสุด เดือนนี้ ชื่อเดือน ปีนี้ หรือปีที่แล้ว', answer: { kind: 'text' } };
+  }
   if (spec.intent === 'record') {
     if (!spec.record_text) return { text: 'บอกรายการกับจำนวนเงินมาด้วยนะคะ เช่น "ช่วยจด ค่าน้ำ 20 บาท" แล้วผู้ช่วยจะพาไปหน้าเพิ่มรายการให้ค่ะ', answer: { kind: 'text' } };
     return {
