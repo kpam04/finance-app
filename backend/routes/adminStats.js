@@ -73,15 +73,15 @@ function sendCsv(res, name, thName, lines) {
   res.send(`\uFEFF${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`);
 }
 
-const TASK_TH = { 'parse-text': 'แปลงข้อความ', 'parse-receipt': 'อ่านใบเสร็จ', 'plan-advice': 'คำแนะนำหน้าวางแผน', 'ticket-classify': 'จำแนกคำร้อง', 'rules-text': 'แปลงข้อความด้วยกฎ', chat: 'ผู้ช่วยแชต (AI)', 'chat-rules': 'ผู้ช่วยแชต (กฎ)' };
+const TASK_TH = { 'parse-text': 'แปลงข้อความ', 'parse-receipt': 'อ่านใบเสร็จ', 'plan-advice': 'คำแนะนำหน้าวางแผน', 'ticket-classify': 'จำแนกคำร้อง', 'rules-text': 'แปลงข้อความด้วยกฎ', chat: 'ผู้ช่วยแชต (AI)', 'chat-rules': 'ผู้ช่วยแชต (กฎ)', 'chat-ml': 'ผู้ช่วยแชต (ML)' };
 const SOURCE_TH = { typed: 'พิมพ์', voice: 'พูด', image: 'รูป', plan: 'หน้าวางแผน', chat: 'แชต' };
-const RESP_TH = { typhoon: 'Typhoon', gemini: 'Gemini', rules: 'กฎ' };
+const RESP_TH = { typhoon: 'Typhoon', gemini: 'Gemini', rules: 'กฎ', ml: 'ML (ในระบบ)' };
 
 // CSV แท็บ AI: 1 แถวต่อการเรียก 1 ครั้ง (ไม่มีรหัสหรือชื่อผู้ใช้ ไม่มีเนื้อหา)
 router.get('/ai/export', wrap(async (req, res) => {
   const r = rangeOf(req.query.range);
   if (r.error) return bad(res, r.error);
-  const events = (await loadAi(r)).filter((e) => [...AI_TASKS, 'rules-text', 'chat-rules'].includes(e.kind || 'parse-text'));
+  const events = (await loadAi(r)).filter((e) => [...AI_TASKS, 'rules-text', 'chat-rules', 'chat-ml'].includes(e.kind || 'parse-text'));
   const lines = [['วันที่', 'เวลา', 'งาน', 'ช่องทาง', 'ผู้ตอบ', 'สำเร็จ', 'รหัสข้อผิดพลาด', 'เวลาตอบ (วินาที)', 'ใช้ตัวสำรอง', 'ยืนยัน', 'ยืนยันโดยไม่แก้', 'แก้ยอด', 'แก้วันที่', 'แก้หมวด', 'แก้บันทึก', 'ชอบ', 'ไม่ชอบ']];
   for (const e of events) {
     const t = thIso(e.createdAt);

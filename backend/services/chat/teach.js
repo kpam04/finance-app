@@ -10,6 +10,8 @@ const TEACH = [
   ['balance', 'เงินคงเหลือ'], ['health', 'วิเคราะห์ภาพรวม'], ['risk', 'ความเสี่ยง'],
 ];
 const LABEL = Object.fromEntries(TEACH);
+// ชื่อไทยของทุกประเภท (ใช้บอกว่าโมเดล ML เดาว่าหมายถึงอะไร)
+const INTENT_TH = { ...LABEL, income: 'รายรับ', compare: 'เทียบกับช่วงก่อน', rank: 'หมวดที่ใช้มากสุด', top_items: 'รายการแพงสุด', buy: 'ซื้อได้ไหม', installment_new: 'ผ่อนได้ไหม', installments: 'รายการผ่อนที่มีอยู่', why: 'ทำไมใช้เยอะ', reduce: 'ควรลดอะไร', help: 'ผู้ช่วยทำอะไรได้' };
 const CHOICES = [...TEACH.map(([intent, label]) => ({ intent, label })), { intent: 'none', label: 'ไม่ใช่ทั้งหมด' }];
 
 const QWORD = /เท่า(?:ไหร่|ไร|ใด)|กี่บาท|กี่ตังค์|ยังไง|อย่างไร|ไหม|มั้ย|หรือเปล่า|ป่าว/g;
@@ -57,6 +59,8 @@ function specFromIntent(intent, text, cats, terms, now = Date.now()) {
   const item = vm && !/^(ใช้จ่าย|ใช้|จ่าย|ทั้งหมด|รวม|อะไร|ไหน)$/.test(vm[1]) ? vm[1] : null;
   const spec = { intent, category: ci ? ci.name : null, period: findPeriod(t, now) || 'this_month' };
   if (item && ['spend', 'count', 'average'].includes(intent)) spec.keyword = item;
+  if (intent === 'compare') spec.period = { last_month: 'this_month', last_week: 'this_week', yesterday: 'today' }[spec.period] || spec.period; // "เทียบเดือนที่แล้ว" = เดือนนี้เทียบเดือนก่อน
+  if (intent === 'help') spec.help = /บันทึก|จด|เพิ่มรายการ|ลงรายการ/.test(t) ? 'record' : 'all';
   if (intent === 'average') {
     spec.per = /วันละ|ต่อวัน/.test(t) ? 'day' : /(สัปดาห์|อาทิตย์)ละ/.test(t) ? 'week' : /เดือนละ|ต่อเดือน/.test(t) ? 'month' : null;
     if (/รายรับ|รายได้|เงินเข้า/.test(t)) spec.flow = 'income';
@@ -80,4 +84,4 @@ async function learn(userId, text, intent, cats, terms) {
   return doc;
 }
 
-module.exports = { TEACH, LABEL, CHOICES, MAX_PHRASES, patternOf, dice, findPhrase, specFromIntent, learn };
+module.exports = { TEACH, LABEL, INTENT_TH, CHOICES, MAX_PHRASES, patternOf, dice, findPhrase, specFromIntent, learn };

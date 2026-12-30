@@ -18,7 +18,8 @@ const { listTerms } = require('../services/terms');
 const CTX_MS = 10 * 60 * 1000; // จำคำถามก่อนหน้าได้ 10 นาที
 const { buildAnswer, suggestionsFor } = require('../services/chat/answer');
 const ChatPhrase = require('../models/ChatPhrase');
-const { CHOICES, LABEL, TEACH, MAX_PHRASES, findPhrase, specFromIntent, learn, patternOf } = require('../services/chat/teach');
+const { CHOICES, LABEL, INTENT_TH, TEACH, MAX_PHRASES, findPhrase, specFromIntent, learn, patternOf } = require('../services/chat/teach');
+const ml = require('../services/chat/ml');
 
 // ผู้ช่วยการเงิน (แชต): กฎจับคำก่อน → ไม่เข้าใจจึงให้ AI แปลงคำถามเป็นคำสั่ง → ระบบคำนวณตัวเลขเองจากฐานข้อมูล
 // ส่งออกไปภายนอกแค่คำถาม (ปิดข้อมูลแล้ว) + ชื่อหมวด ไม่ส่งตัวเลขหรือรายการ / โควตานับเฉพาะครั้งที่เรียก AI
@@ -122,6 +123,12 @@ router.post('/', perMinute, async (req, res) => {
         ChatPhrase.updateOne({ _id: taught._id }, { $inc: { uses: 1 }, $set: { lastUsedAt: new Date() } }).catch(() => {});
       }
     }
+    // โมเดล ML จำแนกประเภทคำถาม (เทรนจากชุดข้อมูลที่เขียนเอง รันในเซิร์ฟเวอร์) — ตอบเมื่อมั่นใจ ≥ เกณฑ์
+    let guess = null;
+    if (!spec) {
+      guess = ml.classify(safe);
+      if (guess) { spec = specFromIntent(guess.intent, safe, cats, terms); source = 'ml'; }
+    }
     // ยังไม่เข้าใจ: ถามกลับให้เลือกความหมายก่อน (ไม่ส่งให้ AI ทันที) — "ไม่ใช่ทั้งหมด" ค่อยให้ AI ช่วย ถ้าเปิดไว้
     if (!spec) notice = 'ask';
 
@@ -130,16 +137,20 @@ router.post('/', perMinute, async (req, res) => {
     let reply;
     if (spec) reply = await buildAnswer(req.userId, { ...spec, text: safe }, cats);
     else reply = notice === 'ask' ? askReply() : failReply(notice);
+    if (guess && reply.answer) reply.answer.taught = { kind: 'ml', text: `ระบบเดาว่าหมายถึง: ${INTENT_TH[guess.intent] || guess.intent} (มั่นใจ ${Math.round(guess.p * 100)}%)`, undo: true };
     if (taught && reply.answer) reply.answer.taught = { text: `เข้าใจจากที่คุณเคยสอน: "${Array.from(taught.example || '').slice(0, 30).join('')}" = ${LABEL[taught.intent] || taught.intent}`, undo: true };
     if (spec && spec.term && reply && reply.answer) reply.answer.note = [`"${spec.term}" → ${spec.category} (คำที่คุณเคยแก้ไว้)`, reply.answer.note].filter(Boolean).join(' · ');
     let nextCtx = nextCtxOf(spec);
     if (notice === 'ask') nextCtx = { teach: safe }; // ข้อความที่รอให้ผู้ใช้เลือกความหมาย (เก็บฝั่งเซิร์ฟเวอร์ ไม่รับจากหน้าเว็บ)
     if (taught) nextCtx = { ...(nextCtx || {}), taught_text: safe };
+    if (guess) nextCtx = { ...(nextCtx || {}), guess_text: safe };
 
     // สถิติ (ไม่เก็บเนื้อหา): ใครเข้าใจคำถาม ประเภทคำถาม สำเร็จไหม เวลาที่ใช้
     let event = null;
     if (source === 'ai' || aiOk === false || errorCode) {
       event = await logEvent({ user: req.userId, kind: 'chat', inputSource: 'chat', model, ok: aiOk === true, errorCode, errorDetail, latencyMs: Date.now() - started, intent: spec ? spec.intent : '' });
+    } else if (source === 'ml') {
+      event = await logEvent({ user: req.userId, kind: 'chat-ml', inputSource: 'chat', model: 'ml', ok: true, latencyMs: Date.now() - started, intent: spec.intent });
     } else if (source === 'rules' || source === 'taught') {
       event = await logEvent({ user: req.userId, kind: 'chat-rules', inputSource: 'chat', ok: true, latencyMs: Date.now() - started, intent: spec.intent });
     }
@@ -203,15 +214,20 @@ router.post('/:id/unteach', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'ไม่พบข้อความ');
     const m = await ChatMessage.findOne({ _id: req.params.id, user: req.userId, role: 'bot' });
-    if (!m || !m.ctx || !m.ctx.taught_text || !(m.answer && m.answer.taught)) return fail(res, 404, 'ไม่พบคำตอบนี้');
-    const safe = m.ctx.taught_text;
-    const [cats, terms] = await Promise.all([loadCategories(req.userId), listTerms(req.userId)]);
-    await ChatPhrase.deleteOne({ user: req.userId, pattern: patternOf(safe, cats, terms) });
+    const safe = m && m.ctx && (m.ctx.taught_text || m.ctx.guess_text);
+    if (!safe || !(m.answer && m.answer.taught)) return fail(res, 404, 'ไม่พบคำตอบนี้');
+    if (m.ctx.taught_text) {
+      const [cats, terms] = await Promise.all([loadCategories(req.userId), listTerms(req.userId)]);
+      await ChatPhrase.deleteOne({ user: req.userId, pattern: patternOf(safe, cats, terms) });
+    } else if (m.event) {
+      // ML เดาผิด: นับเป็น "ไม่ถูก" ในสถิติ (ใช้วัดความแม่นของโมเดลจากการใช้งานจริง)
+      await AiEvent.updateOne({ _id: m.event, user: req.userId }, { $set: { ratedDown: 1, ratedUp: 0 } }).catch(() => {});
+    }
     m.answer = { ...m.answer, taught: { ...m.answer.taught, undo: false, undone: true } };
     m.markModified('answer');
     await m.save();
     const r = askReply();
-    r.answer.note = 'เลิกจำแบบเดิมแล้ว เลือกความหมายที่ถูกต้องได้เลย';
+    r.answer.note = m.ctx.taught_text ? 'เลิกจำแบบเดิมแล้ว เลือกความหมายที่ถูกต้องได้เลย' : 'ขอบคุณค่ะ เลือกความหมายที่ถูกต้องได้เลย ระบบจะจำไว้';
     const bm = await ChatMessage.create({ user: req.userId, role: 'bot', text: r.text, answer: r.answer, source: 'none', ctx: { teach: safe } });
     res.json({ success: true, data: { message: dto(bm), undone: String(m._id) } });
   } catch (e) {

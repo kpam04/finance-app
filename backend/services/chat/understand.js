@@ -13,6 +13,8 @@ const MONTHS = [
 // คำที่คนมักใช้แทนชื่อหมวด (ใช้เฉพาะเมื่อผู้ใช้มีหมวดชื่อนั้นจริง)
 const ALIASES = { อาหาร: ['กินข้าว', 'ค่าข้าว', 'ค่ากิน', 'ของกิน'], เดินทาง: ['ค่ารถ', 'น้ำมัน', 'แท็กซี่', 'ค่าวิน'] };
 
+// คำว่า "งบ" — ไม่นับ "ไงบ้าง" (ง + บ้าง) เช่น "อากาศเป็นไงบ้าง" เคยถูกเข้าใจว่าถามงบ
+const BUDGET_RE = /งบ(?![่้๊๋])/;
 const clean = (s) => String(s || '').toLowerCase().replace(/[?？!.,，、"'“”]/g, ' ').replace(/\s+/g, ' ').trim();
 
 // clean() เปลี่ยน "." เป็นช่องว่าง: "ธ.ค." → "ธ ค" จึงเก็บทั้งสองรูป
@@ -147,7 +149,7 @@ function understandByRules(text, categories = [], now = Date.now(), terms = []) 
   const base = { category, period: period || 'this_month', ...(ci && ci.term ? { term: ci.term } : {}) };
   if (/ไตรมาส|ครึ่งปี|ทศวรรษ/.test(t)) return { intent: 'period_unsupported', ...base };
   // ความเสี่ยงด้านกระแสเงิน (ก่อนภาพรวม เพราะ "วิเคราะห์ความเสี่ยง" มีคำว่าวิเคราะห์)
-  if (/ความเสี่ยง|เสี่ยง(ไหม|มั้ย|อะไร|แค่ไหน|หรือเปล่า)|เงิน(จะ)?(พอ|ไม่พอ)(ใช้)?(ถึง)?\s*(สิ้นเดือน|ไหม|มั้ย|หรือเปล่า)|สิ้นเดือน.{0,12}(พอ|ไม่พอ|ติดลบ)|เงินสำรอง|เงินฉุกเฉิน/.test(t) && !/ผ่อน|ซื้อ|งบ/.test(t)) return { intent: 'risk', ...base };
+  if (/ความเสี่ยง|เสี่ยง(ไหม|มั้ย|อะไร|แค่ไหน|หรือเปล่า)|เงิน(จะ)?(พอ|ไม่พอ)(ใช้)?(ถึง)?\s*(สิ้นเดือน|ไหม|มั้ย|หรือเปล่า)|สิ้นเดือน.{0,12}(พอ|ไม่พอ|ติดลบ)|เงินสำรอง|เงินฉุกเฉิน/.test(t) && !/ผ่อน|ซื้อ/.test(t) && !BUDGET_RE.test(t)) return { intent: 'risk', ...base };
   // วิเคราะห์ภาพรวม / สถานะการเงิน (รอบ 2)
   if (/วิเคราะห์|สถานการณ์(การ)?(เงิน|การเงิน)|สุขภาพ(ทาง)?การเงิน|ฐานะการเงิน|ภาพรวม(การเงิน|เดือนนี้)?$|สรุป(การเงิน|ภาพรวม)|การเงิน.{0,14}(เป็น(ยังไง|อย่างไร|ไง|ไงบ้าง)|โอเคไหม|โอเคมั้ย|ดีไหม|ดีมั้ย|ไหวไหม|เป็นไง)|เงิน.{0,10}(ตอนนี้|ช่วงนี้|เดือนนี้).{0,8}(เป็น(ยังไง|อย่างไร|ไง)|โอเคไหม|ดีไหม)/.test(t) && !/ผ่อน|ซื้อ/.test(t)) return { intent: 'health', ...base };
   // ถามความสามารถของแชต
@@ -175,8 +177,8 @@ function understandByRules(text, categories = [], now = Date.now(), terms = []) 
     const per = /วันละ|ต่อวัน|รายวัน/.test(t) ? 'day' : /(สัปดาห์|อาทิตย์)ละ|ต่อ(สัปดาห์|อาทิตย์)/.test(t) ? 'week' : /เดือนละ|ต่อเดือน|รายเดือน/.test(t) ? 'month' : /ครั้งละ|ต่อครั้ง/.test(t) ? 'time' : null;
     return { intent: 'average', ...base, ...(item ? { keyword: item } : {}), per, ...(income ? { flow: 'income' } : {}) };
   }
-  if (!/งบ/.test(t) && /เหลือเงิน|เงินเหลือ|เงินคงเหลือ|ยอดคงเหลือ|มีเงิน(อยู่)?\s*(เท่าไหร่|เท่าไร|กี่บาท)|เงินในบัญชี|ยอดเงินตอนนี้/.test(t)) return { intent: 'balance', ...base };
-  if (/งบ/.test(t) && !/งบ.{0,6}(ไหน|อะไร).{0,8}(เยอะ|มาก|สุด)/.test(t)) return { intent: 'budget', ...base };
+  if (!BUDGET_RE.test(t) && /เหลือเงิน|เงินเหลือ|เงินคงเหลือ|ยอดคงเหลือ|มีเงิน(อยู่)?\s*(เท่าไหร่|เท่าไร|กี่บาท)|เงินในบัญชี|ยอดเงินตอนนี้/.test(t)) return { intent: 'balance', ...base };
+  if (BUDGET_RE.test(t) && !/งบ(?![่้๊๋]).{0,6}(ไหน|อะไร).{0,8}(เยอะ|มาก|สุด)/.test(t)) return { intent: 'budget', ...base };
   if (/เทียบ|เปรียบเทียบ|ต่างจาก|มากกว่าเดือน|น้อยกว่าเดือน|เพิ่มขึ้นไหม|ลดลงไหม|ใช้มากขึ้น|ใช้น้อยลง/.test(t)) {
     // "เทียบเดือนที่แล้ว" = เดือนนี้เทียบกับเดือนที่แล้ว (ช่วงที่พูดถึงคือช่วงที่ใช้เทียบ)
     const cur = { last_month: 'this_month', last_week: 'this_week', yesterday: 'today' }[base.period] || base.period;
@@ -257,6 +259,11 @@ function understandFollowUp(text, ctx, categories = [], now = Date.now(), terms 
   const period = findPeriod(t, now);
   const ci = findCategoryInfo(t, categories, terms);
   if (!period && !ci) return null;
+  // ถามต่อจริงต้องเหลือแต่ช่วงเวลา/หมวด/คำเชื่อม — "อากาศวันนี้เป็นไงบ้าง" มีคำอื่นเยอะ ไม่ใช่ถามต่อเรื่องเดิม
+  let rest = t.replace(PERIOD_WORDS, ' ');
+  if (ci) rest = rest.split((ci.term || ci.name).toLowerCase()).join(' ');
+  rest = rest.replace(/แล้ว|ส่วน|และ|ถ้า|ล่ะ|หล่ะ|ละ|บ้าง|ด้วย|ของ|ค่า|หมวด|ใช้|ไป|เท่าไหร่|เท่าไร|กี่บาท|ไหม|มั้ย|ครับ|ค่ะ|คะ|นะ|\s/g, '');
+  if (Array.from(rest).length > 6) return null;
   const keyword = !ci && !ctx.category && ctx.intent === 'spend' ? findKeyword(t) || ctx.keyword || null : null; // ถามต่อเรื่องเดิม เช่น "แล้วเดือนที่แล้วล่ะ" หลังถามค่ากาแฟ
   return { intent: ctx.intent, category: ci ? ci.name : ctx.category || null, period: period || ctx.period || 'this_month', ...(ci && ci.term ? { term: ci.term } : {}), ...(keyword ? { keyword } : {}) };
 }

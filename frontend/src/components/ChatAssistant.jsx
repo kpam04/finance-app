@@ -82,6 +82,7 @@ const css = `
 .ca-choices button.on { background: #8FA58A; border-color: #8FA58A; color: #fff; }
 .ca-choices button:disabled:not(.on) { opacity: .45; cursor: default; }
 .ca-learn { margin-top: 8px; padding: 6px 9px; border-radius: 9px; background: #F6F2FA; font-size: 11.5px; color: #6B5E8A; line-height: 1.5; }
+.ca-learn.ml { background: #EEF4F8; color: #4E6A80; } .ca-learn.ml button { color: #5F87A6; }
 .ca-learn button { margin-left: 4px; padding: 0; border: 0; background: none; font: inherit; color: #8B6FA8; text-decoration: underline; cursor: pointer; }
 .ca-tip { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #FBF4E8; font-size: 12.5px; color: #6B5200; }
 .ca-freq { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #F6F2FA; font-size: 12.5px; line-height: 1.5; }
@@ -448,7 +449,7 @@ export default function ChatAssistant({ user }) {
                   </div>
                 )}
                 {m.answer && m.answer.taught && (
-                  <div className="ca-learn" data-chat-learn>{m.answer.taught.undone ? 'เลิกจำแบบนี้แล้ว' : m.answer.taught.text}{m.answer.taught.undo && !m.answer.taught.undone && <button type="button" onClick={() => unteach(m)} data-chat-unteach>ไม่ใช่</button>}</div>
+                  <div className={`ca-learn${m.answer.taught.kind === 'ml' ? ' ml' : ''}`} data-chat-learn={m.answer.taught.kind || 'taught'}>{m.answer.taught.undone ? (m.answer.taught.kind === 'ml' ? 'รับทราบค่ะ ระบบเดาผิด' : 'เลิกจำแบบนี้แล้ว') : m.answer.taught.text}{m.answer.taught.undo && !m.answer.taught.undone && <button type="button" onClick={() => unteach(m)} data-chat-unteach>ไม่ใช่</button>}</div>
                 )}
                 {!m.local && !(m.answer && (m.answer.notice || m.answer.choices)) && (
                   <div className="ca-rate">

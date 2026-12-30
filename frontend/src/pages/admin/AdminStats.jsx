@@ -235,7 +235,7 @@ function AiTab({ d }) {
           {d.tasks.length === 0 ? <div className="st-empty">ยังไม่มีข้อมูล</div> : d.tasks.map((t) => {
             const b = t.by || { typhoon: 0, gemini: 0, rules: 0, failed: 0 };
             const parts = [
-              ...(t.kind === 'chat' ? [{ label: 'กฎตอบเอง', n: b.rules, color: C.sand, suffix: true }] : []),
+              ...(t.kind === 'chat' ? [{ label: 'กฎตอบเอง', n: b.rules, color: C.sand, suffix: true }, { label: 'ML ในระบบทาย', n: b.ml || 0, color: C.blue, suffix: true }] : []),
               { label: t.kind === 'chat' ? 'AI ช่วยอ่านคำถาม' : 'Typhoon', n: b.typhoon, color: C.green, suffix: true },
               ...(b.gemini ? [{ label: 'Gemini (สำรอง)', n: b.gemini, color: C.blue, suffix: true }] : []),
               ...(t.kind === 'parse-text' ? [{ label: 'กฎ (ใช้แทนเมื่อ AI ช้า/ไม่ว่าง)', n: b.rules, color: C.sand, suffix: true }] : []),
@@ -243,7 +243,7 @@ function AiTab({ d }) {
             ].filter((p) => p.n > 0);
             return <div className="st-rt" key={t.kind} data-st-resp={t.kind}><span>{TASK_TH[t.kind][0]}</span><div><Split parts={parts} tip /></div></div>;
           })}
-          <div className="st-lg" style={{ marginTop: 8 }}><span><i style={{ background: C.green }} />AI (Typhoon)</span><span><i style={{ background: C.sand }} />กฎ / แม่แบบ</span><span><i style={{ background: C.red }} />AI ไม่สำเร็จ</span></div>
+          <div className="st-lg" style={{ marginTop: 8 }}><span><i style={{ background: C.green }} />AI (Typhoon)</span><span><i style={{ background: C.sand }} />กฎ / แม่แบบ</span><span><i style={{ background: C.blue }} />ML ในระบบ</span><span><i style={{ background: C.red }} />AI ไม่สำเร็จ</span></div>
         </div>
       </div>
       <div className="st-g st-eq st-g2">
