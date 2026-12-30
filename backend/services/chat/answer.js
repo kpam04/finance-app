@@ -5,6 +5,7 @@ const Budget = require('../../models/Budget');
 const { periodOf, previousOf, todayParts, daysLeftInMonth } = require('./periods');
 const afford = require('./afford');
 const insight = require('./insight');
+const { answerHealth } = require('./health');
 const { balanceBefore, nextMonthStart } = require('../balance');
 const { spendableFor } = require('../spendable');
 
@@ -225,10 +226,12 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
   if (spec.intent === 'help') {
     const can = 'ถามได้เช่น งบอาหารเหลือเท่าไหร่ · เดือนนี้ใช้ค่ากาแฟไปเท่าไหร่ · กินชานมไปกี่ครั้ง · ค่าอาหารวันละเท่าไหร่ · 7 วันล่าสุดใช้ไปเท่าไหร่ · เทียบเดือนที่แล้ว · หมวดไหนใช้เยอะสุด · ซื้อหูฟัง 2,000 ได้ไหม · ผ่อนอะไรอยู่บ้าง · ตอนนี้เหลือเงินเท่าไหร่';
     if (spec.help === 'record') {
-      return { text: 'แชตบันทึกเองไม่ได้ค่ะ พิมพ์ "ช่วยจด ค่าน้ำ 20 บาท" แล้วกดปุ่ม ระบบจะพาไปเพิ่มรายการให้', answer: { kind: 'text', action: { to: '/transactions', label: 'ไปหน้ารายการ' } } };
+      return { text: 'แชตบันทึกรายการไม่ได้ค่ะ สามารถเพิ่มรายการได้ที่หน้ารายการ พิมพ์หรือพูดในช่อง "เพิ่มรายการใหม่" แล้วตรวจก่อนกดบันทึก', answer: { kind: 'text', action: { to: '/transactions', label: 'ไปหน้ารายการ' } } };
     }
     return { text: 'ผู้ช่วยตอบเรื่องรายรับรายจ่าย งบ การผ่อน และเงินคงเหลือของคุณได้ค่ะ ตัวเลขทั้งหมดคำนวณจากรายการที่บันทึกไว้', answer: { kind: 'text', note: can } };
   }
+
+  if (spec.intent === 'health') return answerHealth(userId, await budgetRows(userId, catMap, now), now);
 
   if (spec.intent === 'period_unsupported') {
     return { text: 'ยังไม่รองรับช่วงเวลานี้ค่ะ ถามได้เป็น วันนี้ เมื่อวาน วันที่ 5 สัปดาห์นี้ 7 วันล่าสุด เดือนนี้ ชื่อเดือน ปีนี้ หรือปีที่แล้ว', answer: { kind: 'text' } };

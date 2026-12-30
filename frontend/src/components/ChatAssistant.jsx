@@ -72,6 +72,10 @@ const css = `
 .ca-lv { display: inline-block; margin-bottom: 4px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
 .ca-lv.ok { background: #E6EFE2; color: #4F7A4A; } .ca-lv.near { background: #F7EDCB; color: #B08900; } .ca-lv.hit { background: #FBE3CF; color: #D0661A; } .ca-lv.over { background: #F8DDE4; color: #B8304F; }
 .ca-h { margin: 2px 0 4px; font-size: 15px; font-weight: 700; }
+.ca-hi { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px dashed #EEE7DC; font-size: 13px; }
+.ca-hi > i { flex: 0 0 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: #D6CFC4; }
+.ca-hi b { font-weight: 600; } .ca-hi small { display: block; font-size: 11.5px; color: #8A8177; }
+.ca-tip { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #FBF4E8; font-size: 12.5px; color: #6B5200; }
 .ca-freq { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #F6F2FA; font-size: 12.5px; line-height: 1.5; }
 .ca-freq b { display: block; font-size: 11px; color: #8B6FA8; }
 .ca-alt { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #FAF7F2; font-size: 12.5px; }
@@ -157,6 +161,23 @@ function Answer({ m, onAction }) {
       <>
         <div className="ca-t">{a.title}</div>
         <div className="ca-list">{a.items.map((it, i) => <div className="ca-row" key={i}><span>{it.name}<small>{[it.category, shortDate(it.date)].filter(Boolean).join(' · ')}</small></span><b>{baht(it.value)}</b></div>)}</div>
+        {note}{action}
+      </>
+    );
+  }
+  if (a.kind === 'health') {
+    return (
+      <>
+        {a.level_label && <span className={`ca-lv ${a.level}`} data-ca-level={a.level}>{a.level_label}</span>}
+        <div className="ca-h">{a.title}</div>
+        {a.sub && <div className="ca-sub" style={{ marginBottom: 4 }}>{a.sub}</div>}
+        {(a.items || []).map((it) => (
+          <div className="ca-hi" key={it.title} data-ca-health-item={it.level || 'none'}>
+            <i style={it.level ? { background: LV[it.level] } : undefined} />
+            <div><b>{it.title}</b>{it.sub && <small>{it.sub}</small>}</div>
+          </div>
+        ))}
+        {a.tip && <div className="ca-tip"><b>{a.level === 'ok' ? 'แนะนำ:' : 'ควรทำก่อน:'}</b> {a.tip}</div>}
         {note}{action}
       </>
     );
