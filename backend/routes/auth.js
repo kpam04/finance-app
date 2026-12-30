@@ -12,6 +12,8 @@ const { recordAudit } = require('../services/audit');
 const { suspendedPayload } = require('../services/accountStatus');
 const { deleteUserData } = require('../services/accountDeletion');
 const UsernameRequest = require('../models/UsernameRequest');
+const { ensureCurrentMonthBudgets } = require('../services/budgetAlert');
+const { thaiPeriod } = require('../services/budgetCarry');
 
 const router = express.Router();
 // Express 5 ไม่ใส่ {} ให้ req.body เมื่อไม่มีข้อมูลส่งมา กันโค้ดด้านล่างพังเมื่อเรียกโดยไม่มี body
@@ -276,9 +278,12 @@ router.get('/profile', auth, async (req, res) => {
     const user = await User.findById(req.userId);
     if (!user) return fail(res, 404, 'ไม่พบข้อมูลผู้ใช้');
 
+    // งบ: นับเฉพาะงบเดือนนี้ที่ยังใช้อยู่ ให้ตรงกับหน้างบประมาณ (งบที่ลบ = หยุดใช้ ไม่นับ)
+    const { month, year } = thaiPeriod();
+    try { await ensureCurrentMonthBudgets(req.userId); } catch (e) { console.error('ensureCurrentMonthBudgets error:', e.message); }
     const [tx, bgt, rec] = await Promise.all([
       Transaction.countDocuments({ user: req.userId }),
-      Budget.countDocuments({ user: req.userId }),
+      Budget.countDocuments({ user: req.userId, month, year, stopped: { $ne: true } }),
       Recurring.countDocuments({ user: req.userId }),
     ]);
 

@@ -223,7 +223,7 @@ export default function Profile() {
         {stats && (
           <div className="pf-stats" data-pf-stats>
             <Stat title="รายการทั้งหมด" short="รายการ" icon={<IconList />} n={stats.total_transactions} />
-            <Stat title="งบประมาณ" icon={<IconPie />} n={stats.total_budgets} />
+            <Stat title="งบเดือนนี้" icon={<IconPie />} n={stats.total_budgets} />
             <Stat title="รายการประจำ" icon={<IconRepeat />} n={stats.total_recurring} />
           </div>
         )}

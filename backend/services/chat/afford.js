@@ -7,11 +7,12 @@ const { spendableFor, reservedByCategory } = require('../spendable');
 const inst = require('../installments');
 const { periodOf, todayParts, monthLabel } = require('./periods');
 const { guessCategory } = require('./categorize');
+const { balanceBefore, nextMonthStart } = require('../balance');
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const floor2 = (n) => Math.floor(Number(n) * 100 + 1e-6) / 100;
-const baht = (n) => `฿${Number(round2(n)).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const baht = (n) => { const v = round2(n); return `${v < 0 ? '-' : ''}฿${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`; };
 const OPTION_MONTHS = [3, 6, 10];
 const GOAL_SHARE = 0.2; // เป้าหมายออมที่เสนอ: 20% ของรายรับเฉลี่ย
 const GOAL_MAX_MONTHS = 24;
@@ -110,16 +111,28 @@ async function answerBuy(userId, q, categories, now = Date.now()) {
   const goal = goalOption(q.price, income.value);
   const goalAction = goal ? { to: '/plan?tab=goals', label: 'ตั้งเป้าหมายออม', state: { chat: { open: 'goal', draft: { name: q.item || 'ของที่อยากได้', target: q.price } } } } : null;
 
+  // BUG-07: ดูเงินคงเหลือ (สูตรเดียวกับการ์ดในแดชบอร์ด) ประกอบด้วย — ระดับแดงเฉพาะเมื่อเงินคงเหลือไม่พอจ่ายจริง
+  const bal = round2(await balanceBefore(userId, nextMonthStart(now)));
+  const balAfter = round2(bal - q.price);
+  const avLabel = av.basis === 'budget' ? 'เงินที่ใช้ได้ตามงบเดือนนี้' : 'เงินที่ใช้ได้เดือนนี้';
+  const balRows = [{ label: 'เงินคงเหลือ', value: bal }, { label: 'เงินคงเหลือหลังซื้อ', value: balAfter }];
+  notes.push('เงินคงเหลือ = ยอดสะสมจากทุกรายการ (ตรงกับแดชบอร์ด)');
+
   let level; let title; const rows = []; let alt = '';
-  if (income.value > 0 && (q.price > income.value || after < -0.5 * income.value)) {
+  if (after < 0 && balAfter < 0) {
     level = 'over';
-    title = q.price > income.value ? 'ราคานี้มากกว่ารายรับทั้งเดือนของคุณ' : `ซื้อแล้วเงินที่ใช้ได้จะติดลบ ${baht(-after)}`;
-    rows.push({ label: 'ราคา', value: q.price }, { label: income.label, value: income.value }, { label: 'เงินที่ใช้ได้เดือนนี้', value: av.value });
+    title = `เงินคงเหลือไม่พอ ขาดอีก ${baht(-balAfter)}`;
+    rows.push({ label: 'ราคา', value: q.price }, { label: avLabel, value: av.value }, { label: 'เงินคงเหลือ', value: bal });
     alt = goal ? `ทางเลือกที่ทำได้: ตั้งเป้าหมายออมเดือนละ ${baht(goal.per)} จะครบใน ${goal.months} เดือน หรือดูแบบผ่อนนาน ๆ` : 'ทางเลือกที่ทำได้: ดูแบบผ่อนนาน ๆ หรือรอให้รายรับมากขึ้นก่อน';
+  } else if (after < 0) {
+    level = 'hit';
+    title = `${av.basis === 'budget' ? 'เกินงบเดือนนี้' : 'เกินเงินที่ใช้ได้เดือนนี้'} ${baht(-after)} แต่เงินคงเหลือยังพอ`;
+    rows.push({ label: 'ราคา', value: q.price }, { label: avLabel, value: av.value }, ...balRows);
+    alt = `ถ้าซื้อตอนนี้ จะใช้เงินที่สะสมไว้ ไม่ใช่เงินตาม${av.basis === 'budget' ? 'งบ' : 'รายรับ'}เดือนนี้ ลองรอต้นเดือนหน้า หรือแบ่งจ่ายเป็นงวด`;
   } else if (catRow && q.price <= catRow.remaining) {
     level = 'ok';
     title = `ได้เลยค่ะ งบ${catRow.name}ยังพอ`;
-    rows.push({ label: `งบ${catRow.name}เหลือ`, value: catRow.remaining }, { label: 'ซื้อแล้วยังเหลือ', value: round2(catRow.remaining - q.price) });
+    rows.push({ label: `งบ${catRow.name}เหลือ`, value: catRow.remaining }, { label: 'ซื้อแล้วยังเหลือ', value: round2(catRow.remaining - q.price) }, { label: 'เงินคงเหลือ', value: bal });
     return reply(level, title, rows, '', notes, { to: '/budgets', label: 'ดูหน้างบประมาณ' }, null, { limit: catRow.limit, used: catRow.spent + catRow.reserved, add: q.price });
   } else if (after >= 0) {
     level = catRow ? 'near' : 'ok';
@@ -127,16 +140,11 @@ async function answerBuy(userId, q, categories, now = Date.now()) {
       title = `จะเกินงบ${catRow.name} ${baht(q.price - Math.max(0, catRow.remaining))}`;
       const others = av.categories.filter((c) => c.category_id !== catRow.category_id && c.remaining > 0).sort((a, b) => b.remaining - a.remaining).slice(0, 2);
       alt = others.length ? `หมวดที่ยังเหลือเยอะ: ${others.map((o) => `${o.name} ${baht(o.remaining)}`).join(' · ')}` : '';
-      rows.push({ label: 'เงินที่ใช้ได้รวมยังพอ เหลือหลังซื้อ', value: after });
+      rows.push({ label: 'เงินที่ใช้ได้รวมยังพอ เหลือหลังซื้อ', value: after }, { label: 'เงินคงเหลือ', value: bal });
     } else {
       title = 'ซื้อได้ค่ะ เงินที่ใช้ได้เดือนนี้ยังพอ';
-      rows.push({ label: 'เงินที่ใช้ได้เดือนนี้', value: av.value }, { label: 'ซื้อแล้วยังเหลือ', value: after });
+      rows.push({ label: 'เงินที่ใช้ได้เดือนนี้', value: av.value }, { label: 'ซื้อแล้วยังเหลือ', value: after }, { label: 'เงินคงเหลือ', value: bal });
     }
-  } else {
-    level = 'hit';
-    title = `ซื้อแล้วเงินที่ใช้ได้จะติดลบ ${baht(-after)}`;
-    rows.push({ label: 'เงินที่ใช้ได้เดือนนี้', value: av.value }, { label: 'ราคา', value: q.price });
-    alt = 'ลองรอต้นเดือนหน้า หรือแบ่งจ่ายเป็นงวด';
   }
   return reply(level, title, rows, alt, notes, actions[0], level === 'over' || level === 'hit' ? goalAction : null);
 

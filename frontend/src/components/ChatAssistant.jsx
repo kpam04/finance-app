@@ -107,7 +107,10 @@ const css = `
 }
 `;
 
-const baht = (n) => `฿${Number(Math.round((Number(n) + Number.EPSILON) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const baht = (n) => {
+  const v = Math.round((Number(n) + (Number(n) < 0 ? -Number.EPSILON : Number.EPSILON)) * 100) / 100;
+  return `${v < 0 ? '-' : ''}฿${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+};
 const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const shortDate = (iso) => { const [, m, d] = String(iso).split('-').map(Number); return m ? `${d} ${TH_M[m - 1]}` : ''; };
 const barTone = (pct) => (pct > 100 ? 'over' : pct >= 80 ? 'warn' : '');

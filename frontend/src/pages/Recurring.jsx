@@ -782,6 +782,7 @@ const css = `
   padding: 13px 12px;
   border-bottom: 1px solid #EEE9E1;
   white-space: nowrap;
+  vertical-align: middle;
 }
 
 .rc-table th {
@@ -833,8 +834,11 @@ const css = `
 
 /* ===== ปุ่มจัดการรายการ ===== */
 .rc-row-actions {
-  display: flex;
-  gap: 12px;
+  white-space: nowrap;
+}
+
+.rc-row-actions .rc-link + .rc-link {
+  margin-left: 12px;
 }
 
 .rc-link {
@@ -855,12 +859,25 @@ const css = `
   color: #C98278;
 }
 
+/* จอสัมผัส: ปุ่มแก้ไข/ลบเป็นชิป พื้นที่แตะอย่างน้อย 44×44 px (BUG-12) */
+@media (pointer: coarse) {
+  .rc-row-actions .rc-link + .rc-link { margin-left: 8px; }
+  .rc-row-actions .rc-link {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; padding: 0 14px;
+    border-radius: 10px; background: #EEF2EB; white-space: nowrap;
+  }
+  .rc-row-actions .rc-link:hover { text-decoration: none; }
+  .rc-row-actions .rc-link.danger { background: #F7EAE8; }
+}
+
 /* ===== Toggle เปิด/ปิดรายการ ===== */
 .rc-switch {
   position: relative;
   display: inline-block;
   width: 38px;
   height: 22px;
+  vertical-align: middle;
 }
 
 .rc-switch input {
