@@ -284,6 +284,8 @@ function filterFromQuery(search) {
 }
 
 export default function Transactions() {
+  const location = useLocation();
+  const navigate = useNavigate();
   // ข้อมูลหมวดหมู่และรายการธุรกรรม
   const [cats, setCats] = useState([]);
   const [terms, setTerms] = useState([]); // คำที่ระบบจำได้ (ใช้เลือกหมวดให้ร่างจากช่องเพิ่มรายการ)
@@ -300,14 +302,14 @@ export default function Transactions() {
 
   // ตัวกรองรายการ (เปิดจากลิงก์ได้ เช่น /transactions?month=2026-11&category=<id> จากปุ่ม "ดูรายการ" ในหน้าวางแผน)
   const [filter, setFilter] = useState(() => filterFromQuery(window.location.search));
+  const [page, setPage] = useState(1);
   useEffect(() => {
-    if (!window.location.search) return;
-    setFilter(filterFromQuery(window.location.search));
+    if (!location.search) return;
+    setFilter(filterFromQuery(location.search));
     setPage(1);
   }, [location.search]);
 
   // สถานะของหน้าและฟอร์ม
-  const [page, setPage] = useState(1);
   const [fOpen, setFOpen] = useState(false); // มือถือ: แผงตัวกรอง (หมวดหมู่ + ช่วงวันที่) เปิดอยู่ไหม
   const [noteOpen, setNoteOpen] = useState(null); // มือถือ: แตะบันทึกที่ถูกตัด (…) เพื่อดูข้อความเต็ม
   const [menuId, setMenuId] = useState(null); // มือถือ: เมนู ⋯ (แก้ไข/ลบ) ของแถวที่เปิดอยู่
@@ -416,8 +418,6 @@ export default function Transactions() {
 
   // มาจากปุ่ม "+ เพิ่มรายการ" ในแดชบอร์ด (navigate('/transactions', { state: { openAdd: true } })): เปิดฟอร์มเพิ่มรายการทันที
   // แล้วล้าง state ออกจากประวัติ กันฟอร์มเด้งซ้ำเมื่อรีเฟรชหรือกดย้อนกลับ
-  const location = useLocation();
-  const navigate = useNavigate();
   const wantAdd = !!(location.state && location.state.openAdd);
   // มาจากแชต ("ช่วยจด ค่าน้ำ 20 บาท" → ปุ่มไปเพิ่มรายการ): ใส่ข้อความในช่องเพิ่มรายการ ผู้ใช้กดส่งเอง
   const [quickPreset, setQuickPreset] = useState(null);
