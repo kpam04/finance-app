@@ -17,6 +17,17 @@ const baht = (n) => `฿${Number(round2(n)).toLocaleString('en-US', { maximumFra
 const SUGGEST_DEFAULT = ['งบเหลือเท่าไหร่', 'เทียบเดือนที่แล้ว', 'หมวดไหนใช้เยอะสุด', 'รายการแพงสุดเดือนนี้'];
 
 const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function txAction(p, { type = '', cat = null } = {}) {
+  const q = new URLSearchParams();
+  if (p && p.from && p.to) {
+    q.set('from', p.from.toISOString().slice(0, 10));
+    q.set('to', new Date(p.to.getTime() - 86400000).toISOString().slice(0, 10));
+  }
+  if (type) q.set('type', type);
+  if (cat && cat._id) q.set('category', String(cat._id));
+  const qs = q.toString();
+  return { to: `/transactions${qs ? `?${qs}` : ''}`, label: 'ดูหน้ารายการ' };
+}
 async function sumBy(userId, type, p, catId = null, keyword = null) {
   const match = { user: oid(userId), type, date: { $gte: p.from, $lt: p.to } };
   if (catId) match.category = oid(catId);
@@ -86,10 +97,11 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     const kw = spec.keyword;
     const s = await sumBy(userId, 'expense', p, null, kw);
     const title = `ใช้ค่า${kw}${p.label}`;
-    if (!s.n) return { text: `ไม่พบรายการที่มีคำว่า "${kw}" ${p.label}ค่ะ`, answer: { kind: 'text', note: 'ค้นจากบันทึกช่วยจำของรายการ ถ้าอยากดูทั้งหมวด ลองถามด้วยชื่อหมวด เช่น "ค่าอาหารเดือนนี้"', action: { to: '/transactions', label: 'ดูหน้ารายการ' } } };
+    const act = txAction(p, { type: 'expense' });
+    if (!s.n) return { text: `ไม่พบรายการที่มีคำว่า "${kw}" ${p.label}ค่ะ`, answer: { kind: 'text', note: 'ค้นจากบันทึกช่วยจำของรายการ ถ้าอยากดูทั้งหมวด ลองถามด้วยชื่อหมวด เช่น "ค่าอาหารเดือนนี้"', action: act } };
     return {
       text: `${title} ${baht(s.total)}`,
-      answer: { kind: 'amount', title, value: s.total, sub: `จาก ${s.n} รายการที่มีคำว่า "${kw}"`, note: 'ค้นจากบันทึกช่วยจำ ไม่รวมการออมและการปรับยอด', action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
+      answer: { kind: 'amount', title, value: s.total, sub: `จาก ${s.n} รายการที่มีคำว่า "${kw}"`, note: 'ค้นจากบันทึกช่วยจำ ไม่รวมการออมและการปรับยอด', action: act },
     };
   }
 
@@ -98,10 +110,11 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     const s = await sumBy(userId, type, p, cat && cat._id);
     const what = type === 'income' ? `รายรับ${cat ? `หมวด${cat.name}` : ''}` : cat ? `ใช้ค่า${cat.name.replace(/^ค่า/, '')}` : 'ใช้จ่ายรวม';
     const title = `${what}${p.label}`;
-    if (!s.n) return { text: `${title} ยังไม่มีรายการค่ะ`, answer: { kind: 'text', action: { to: '/transactions', label: 'ดูหน้ารายการ' } } };
+    const act = txAction(p, { type, cat });
+    if (!s.n) return { text: `${title} ยังไม่มีรายการค่ะ`, answer: { kind: 'text', action: act } };
     return {
       text: `${title} ${baht(s.total)}`,
-      answer: { kind: 'amount', title, value: s.total, sub: `จาก ${s.n} รายการ`, note: type === 'expense' ? 'ไม่รวมการออมและการปรับยอด' : '', action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
+      answer: { kind: 'amount', title, value: s.total, sub: `จาก ${s.n} รายการ`, note: type === 'expense' ? 'ไม่รวมการออมและการปรับยอด' : '', action: act },
     };
   }
 
@@ -152,7 +165,7 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     const items = rows.map((r) => ({ name: Array.from(String(r.note || '').trim()).slice(0, 40).join('') || (catMap.get(String(r.category)) || { name: '-' }).name, category: (catMap.get(String(r.category)) || { name: '' }).name, date: r.date.toISOString().slice(0, 10), value: round2(r.amount) }));
     return {
       text: `รายการแพงสุด${p.label}: ${items.map((i) => `${i.name} ${baht(i.value)}`).join(', ')}`,
-      answer: { kind: 'items', title: `รายจ่ายที่แพงที่สุด${cat ? `หมวด${cat.name}` : ''}${p.label}`, items, action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
+      answer: { kind: 'items', title: `รายจ่ายที่แพงที่สุด${cat ? `หมวด${cat.name}` : ''}${p.label}`, items, action: txAction(p, { type: 'expense', cat }) },
     };
   }
 
@@ -180,11 +193,12 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     const kw = !cat && spec.keyword ? spec.keyword : null;
     const s = await sumBy(userId, 'expense', p, cat && cat._id, kw);
     const what = kw ? kw : cat ? `หมวด${cat.name}` : 'รายจ่าย';
-    if (!s.n) return { text: `${p.label}ยังไม่มีรายการ${kw ? `ที่มีคำว่า "${kw}"` : what === 'รายจ่าย' ? 'รายจ่าย' : what}ค่ะ`, answer: { kind: 'text', ...(kw ? { note: 'ค้นจากบันทึกช่วยจำของรายการ' } : {}), action: { to: '/transactions', label: 'ดูหน้ารายการ' } } };
+    const act = txAction(p, { type: 'expense', cat });
+    if (!s.n) return { text: `${p.label}ยังไม่มีรายการ${kw ? `ที่มีคำว่า "${kw}"` : what === 'รายจ่าย' ? 'รายจ่าย' : what}ค่ะ`, answer: { kind: 'text', ...(kw ? { note: 'ค้นจากบันทึกช่วยจำของรายการ' } : {}), action: act } };
     const title = `${what}${p.label} ${s.n.toLocaleString('en-US')} ครั้ง`;
     return {
       text: `${title} รวม ${baht(s.total)}`,
-      answer: { kind: 'text_title', title, sub: `รวม ${baht(s.total)} · เฉลี่ยครั้งละ ${baht(s.total / s.n)}`, note: kw ? 'นับจากรายการที่บันทึกช่วยจำมีคำนี้ (1 รายการ = 1 ครั้ง)' : '1 รายการ = 1 ครั้ง · ไม่รวมการออมและการปรับยอด', action: { to: '/transactions', label: 'ดูหน้ารายการ' } },
+      answer: { kind: 'text_title', title, sub: `รวม ${baht(s.total)} · เฉลี่ยครั้งละ ${baht(s.total / s.n)}`, note: kw ? 'นับจากรายการที่บันทึกช่วยจำมีคำนี้ (1 รายการ = 1 ครั้ง)' : '1 รายการ = 1 ครั้ง · ไม่รวมการออมและการปรับยอด', action: act },
     };
   }
 
@@ -193,7 +207,7 @@ async function buildAnswer(userId, spec, categories, now = Date.now()) {
     const type = spec.flow === 'income' ? 'income' : 'expense';
     const kw = !cat && spec.keyword ? spec.keyword : null;
     const what = type === 'income' ? 'รายรับ' : kw ? `ค่า${kw}` : cat ? `ค่า${cat.name.replace(/^ค่า/, '')}` : 'ใช้จ่าย';
-    const act = { to: '/transactions', label: 'ดูหน้ารายการ' };
+    const act = txAction(p, { type, cat });
     if (spec.per === 'month') {
       const t = todayParts(now);
       const rows = [];

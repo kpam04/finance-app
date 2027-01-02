@@ -273,8 +273,13 @@ function filterFromQuery(search) {
   // ช่วงวันที่ (เช่น ?from=2026-12-21&to=2026-12-27 จากการ์ด "ซื้อถี่กว่าปกติ")
   const okIso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
   if (okIso(q.get('from')) && okIso(q.get('to')) && q.get('from') <= q.get('to')) { f.start = q.get('from'); f.end = q.get('to'); }
+  const tp = q.get('type') || '';
+  if (tp === 'income' || tp === 'expense') f.type = tp;
   const c = q.get('category') || '';
-  if (/^[a-f0-9]{24}$/i.test(c)) { f.category_id = c; f.type = 'expense'; }
+  if (/^[a-f0-9]{24}$/i.test(c)) {
+    f.category_id = c;
+    if (!f.type) f.type = 'expense';
+  }
   return f;
 }
 
@@ -295,6 +300,11 @@ export default function Transactions() {
 
   // ตัวกรองรายการ (เปิดจากลิงก์ได้ เช่น /transactions?month=2026-11&category=<id> จากปุ่ม "ดูรายการ" ในหน้าวางแผน)
   const [filter, setFilter] = useState(() => filterFromQuery(window.location.search));
+  useEffect(() => {
+    if (!window.location.search) return;
+    setFilter(filterFromQuery(window.location.search));
+    setPage(1);
+  }, [location.search]);
 
   // สถานะของหน้าและฟอร์ม
   const [page, setPage] = useState(1);
