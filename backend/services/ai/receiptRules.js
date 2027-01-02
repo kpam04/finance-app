@@ -133,4 +133,18 @@ function extractDates(text, today) {
   return found.filter((x) => (seen.has(x.iso) ? false : seen.add(x.iso))).map(({ iso, be }) => ({ iso, be }));
 }
 
-module.exports = { extractTotals, extractDates };
+// ตัวสำรองเฉพาะใบเสร็จ 7-Eleven: รหัส TID#20261228... มีวันที่ ค.ศ. 8 หลักแรกหลัง TID# (ตรวจเฉพาะเมื่อมีคำบ่งชี้ 7-Eleven/7App/AllCafe)
+function extractSevenElevenTidDate(text, today) {
+  const s = String(text || '');
+  if (!/7-?eleven|7\s*app|all\s*cafe/i.test(s)) return null;
+  for (const m of s.matchAll(/TID#\s*(\d{4})(\d{2})(\d{2})\d{8,}/gi)) {
+    const iso = `${m[1]}-${m[2]}-${m[3]}`;
+    const t = new Date(`${iso}T00:00:00Z`);
+    if (Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== iso) continue;
+    if (iso > addDaysIso(today, 1) || iso < addDaysIso(today, -800)) continue;
+    return { iso, be: false };
+  }
+  return null;
+}
+
+module.exports = { extractTotals, extractDates, extractSevenElevenTidDate };

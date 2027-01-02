@@ -40,3 +40,8 @@ backend/scripts/chat-benchmark-*.csv
 backend/scripts/ml-eval-*.csv
 backend/scripts/seedFrequency.js
 backend/scripts/.demo-frequency.json
+
+# ภาพหน้าจอสำหรับรูปเล่ม (เก็บในเครื่องเท่านั้น)
+screenshots/
+Diagram/
+md/

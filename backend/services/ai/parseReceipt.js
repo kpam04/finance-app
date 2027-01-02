@@ -3,7 +3,7 @@ const { ocrImage } = require('./ocrClient');
 const { geminiJSON } = require('./geminiClient');
 const { redactSensitive } = require('./redact');
 const { parseAmount, cleanNote, MAX_NOTE } = require('../../utils/inputRules');
-const { extractTotals, extractDates } = require('./receiptRules');
+const { extractTotals, extractDates, extractSevenElevenTidDate } = require('./receiptRules');
 
 const MAX_ITEMS = 60;
 const FALLBACK_CATEGORY = 'อื่นๆ';
@@ -41,7 +41,7 @@ function buildReceiptPrompt({ today, expenseNames }) {
 
 // ตรวจผลที่ AI จัดโครงสร้างจากข้อความ OCR (ห้ามเชื่อโดยไม่ตรวจ) แล้วสร้างร่างรายการ "ยอดที่ชำระ" 1 รายการ
 // ocrText = ข้อความ OCR (ถ้ามี) ใช้ตรวจยอดและวันที่ซ้ำด้วยกฎ (receiptRules) ไม่มี = ตรวจแบบเดิม (เช่น ตัวอ่าน Gemini)
-function validateReceipt(raw, { categories, today, ocrText = '' }) {
+function validateReceipt(raw, { categories, today, ocrText = '', tidDate = null }) {
   if (!raw || typeof raw !== 'object') return null;
   const docType = DOC_TYPES.includes(raw.document_type) ? raw.document_type : 'receipt';
 
@@ -98,6 +98,10 @@ function validateReceipt(raw, { categories, today, ocrText = '' }) {
       date = ruleDates[0].iso;
       flags.date_from_rules = true;
       flags.date_converted_be = ruleDates[0].be;
+    } else if (tidDate) { // ตัวสำรองเฉพาะใบเสร็จ 7-Eleven (ดึงจาก TID# ก่อนปิดเลขยาว)
+      date = tidDate.iso;
+      flags.date_from_rules = true;
+      flags.date_converted_be = false;
     } else {
       date = today;
       flags.date_defaulted = true;
@@ -137,7 +141,10 @@ function validateReceipt(raw, { categories, today, ocrText = '' }) {
 
   const merchantRaw = typeof raw.merchant === 'string' ? raw.merchant : '';
   const mn = cleanNote(merchantRaw);
-  const merchant = mn.error ? merchantRaw.slice(0, MAX_NOTE) : mn.value;
+  let merchant = mn.error ? merchantRaw.slice(0, MAX_NOTE) : mn.value;
+  if (ocrText && /7-?eleven|7\s*app|all\s*cafe/i.test(ocrText) && (!merchant || /^(?:ทรู|กรุ|กรู|true)?\s*วอลเล็?ท\s*7\s*app$/i.test(merchant))) {
+    merchant = '7-Eleven';
+  }
   const note = merchant || (docType === 'bill' ? 'ใบแจ้งหนี้' : '');
 
   return {
@@ -161,6 +168,7 @@ async function readWithTyphoon(dataUrl, { categories, today, budgetMs, ocr = ocr
   const started = Date.now();
   const o = await ocr(dataUrl, budgetMs ? { timeoutMs: budgetMs } : {});
   const ocrMs = Date.now() - started;
+  const tidDate = extractSevenElevenTidDate(o.text, today);
   const { text: safe, count } = redactSensitive(o.text);
   const names = categories.filter((c) => c.type === 'expense').map((c) => c.name);
   const left = budgetMs ? Math.max(5000, budgetMs - ocrMs) : undefined;
@@ -171,7 +179,7 @@ async function readWithTyphoon(dataUrl, { categories, today, budgetMs, ocr = ocr
     temperature: 0, // ผลคงที่: รูปเดิมควรได้ผลเดิม
     ...(left ? { timeoutMs: left } : {}),
   });
-  return { json, model, ocrModel: o.model, ocrMs, redactions: count, ocrText: safe }; // ocrText ใช้ตรวจซ้ำในคำขอนี้เท่านั้น ไม่เก็บ ไม่ส่งกลับ
+  return { json, model, ocrModel: o.model, ocrMs, redactions: count, ocrText: safe, tidDate }; // ocrText ใช้ตรวจซ้ำในคำขอนี้เท่านั้น ไม่เก็บ ไม่ส่งกลับ
 }
 
 // ตัวอ่านที่ 2: Gemini = รูป -> อ่านและจัดโครงสร้างในคำขอเดียว (ไม่ผ่าน Typhoon เลย จึงเป็นอิสระจากความช้าของ Typhoon)
@@ -195,7 +203,7 @@ async function parseReceiptWithEngines(dataUrl, { categories, now = new Date(), 
       const raw = eng.name === 'gemini'
         ? await readWithGemini(dataUrl, { categories, today, budgetMs: eng.budgetMs, gemini: deps.gemini })
         : await readWithTyphoon(dataUrl, { categories, today, budgetMs: eng.budgetMs, ocr: deps.ocr, chat: deps.chat });
-      const result = validateReceipt(raw.json, { categories, today, ocrText: raw.ocrText || '' });
+      const result = validateReceipt(raw.json, { categories, today, ocrText: raw.ocrText || '', tidDate: raw.tidDate || null });
       if (!result) throw new AiError('NO_TOTAL', 'อ่านยอดเงินจากใบเสร็จไม่ได้');
       attempts.push({ engine: eng.name, ok: true, ms: Date.now() - t0, code: '' });
       return { ...result, engine: eng.name, attempts, redactions: raw.redactions, model: raw.model, ocrModel: raw.ocrModel, ocrMs: raw.ocrMs, latencyMs: Date.now() - started };
